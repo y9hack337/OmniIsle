@@ -4,8 +4,8 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.util.math.random.Random;
+import net.minecraft.world.gen.GeneratorOptions;
 
 public class IslandShapeConfig {
     public static final Codec<IslandShapeConfig> CODEC = RecordCodecBuilder.create(
@@ -83,7 +83,7 @@ public class IslandShapeConfig {
                 ).apply(instance, IslandShapeConfig.Entry.Noise::new)
             );
 
-            private static final RandomSource SEED_RANDOM = RandomSource.create();
+            private static final Random SEED_RANDOM = Random.create();
 
             public String seed;
             public int first_octave;
@@ -98,7 +98,7 @@ public class IslandShapeConfig {
             }
 
             public long getSeed() {
-                return WorldOptions.parseSeed(this.seed).orElse(SEED_RANDOM.nextLong());
+                return GeneratorOptions.parseSeed(this.seed).orElse(SEED_RANDOM.nextLong());
             }
         }
     }
