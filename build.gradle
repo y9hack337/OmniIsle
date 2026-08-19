@@ -1,88 +1,85 @@
 plugins {
-    id "net.fabricmc.fabric-loom" version "${loom_version}"
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.143'
 }
 
-version = "${mod_version}+mc${minecraft_version}"
-group = "com.hack337"
+version = project.mod_version
+group = 'com.hack337'
+base { archivesName = "OmniIsle-${minecraft_version}-NeoForge" }
 
-base {
-    archivesName = "OmniIsle-${minecraft_version}-Fabric"
-}
+def targetJava = (project.findProperty('java_version') ?: '21') as int
+def generatedTargetSources = layout.buildDirectory.dir('generated/sources/omniisleTarget')
 
-repositories { mavenCentral() }
-
-dependencies {
-    minecraft "com.mojang:minecraft:${minecraft_version}"
-    implementation "net.fabricmc:fabric-loader:${loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
-}
-
-def generatedTargetSources = layout.buildDirectory.dir("generated/sources/omniisleTarget")
-
-tasks.register("generateTargetPlatform") {
+tasks.register('generateTargetPlatform') {
     outputs.dir(generatedTargetSources)
     doLast {
-        def output = generatedTargetSources.get().file(
-            "com/hack337/omniisle/platform/TargetPlatform.java").asFile
+        def output = generatedTargetSources.get().file('com/hack337/omniisle/platform/TargetPlatform.java').asFile
         output.parentFile.mkdirs()
         output.text = """package com.hack337.omniisle.platform;
 public final class TargetPlatform {
     public static final String MINECRAFT_VERSION = \"${minecraft_version}\";
-    public static final int PACK_FORMAT = ${(project.findProperty('pack_format') ?: '101') as int};
-    public static final int PACK_FORMAT_MINOR = ${(project.findProperty('pack_format_minor') ?: '0') as int};
-    public static final boolean HAS_PALE_GARDEN = true;
-    public static final boolean HAS_TRIAL_CHAMBERS = true;
+    public static final int PACK_FORMAT = ${(project.findProperty('pack_format') ?: '94') as int};
+    public static final int PACK_FORMAT_MINOR = ${(project.findProperty('pack_format_minor') ?: '-1') as int};
+    public static final boolean HAS_PALE_GARDEN = ${(project.findProperty('has_pale_garden') ?: 'true').toBoolean()};
+    public static final boolean HAS_TRIAL_CHAMBERS = ${(project.findProperty('has_trial_chambers') ?: 'true').toBoolean()};
     private TargetPlatform() {}
 }
 """
     }
 }
 
-sourceSets {
-    main {
-        java.srcDirs = ["src/main/java", generatedTargetSources]
-        resources.srcDirs = ["src/main/resources"]
+sourceSets.main.java.srcDir(generatedTargetSources)
+
+neoForge {
+    version = project.neo_version
+    runs {
+        client {
+            client()
+            jvmArgument '-Xmx4G'
+            gameDirectory.set(file('run-client'))
+            if ((project.findProperty('packaged_client') ?: 'false').toBoolean()) {
+                loadedMods.set([])
+            }
+        }
     }
-}
-
-tasks.withType(JavaCompile).configureEach {
-    options.release = 25
-    dependsOn(tasks.named("generateTargetPlatform"))
-}
-
-tasks.matching { it.name == "sourcesJar" }.configureEach {
-    dependsOn(tasks.named("generateTargetPlatform"))
+    if (!(project.findProperty('packaged_client') ?: 'false').toBoolean()) {
+        mods {
+            omniisle { sourceSet(sourceSets.main) }
+        }
+    }
 }
 
 processResources {
     inputs.properties(
-        version: project.version,
-        minecraft_version: minecraft_version,
-        loader_version: loader_version,
-        fabric_version: fabric_version
+        minecraft_version_range: minecraft_version_range,
+        neo_version: neo_version,
+        mod_version: mod_version
     )
-    filesMatching("fabric.mod.json") {
+    filesMatching('META-INF/neoforge.mods.toml') {
         expand(
-            version: project.version,
-            minecraft_range: "=${minecraft_version}",
-            loader_min: loader_version,
-            fabric_api_min: fabric_version.toString().split('\\+')[0],
-            java_version: 25
+            minecraft_version_range: minecraft_version_range,
+            neo_version: neo_version,
+            mod_version: mod_version
         )
     }
-    filesMatching("omniisle.client.mixins.json") {
-        filter { line -> line.replace("JAVA_21", "JAVA_25") }
+    exclude('fabric.mod.json')
+    if (!(project.findProperty('has_pale_garden') ?: 'true').toBoolean()) {
+        filesMatching([
+            'data/omniisle/worldgen/world_preset/omniisle.json',
+            'data/omniisle/worldgen/noise_settings/omni_terrain.json'
+        ]) {
+            filter { line -> line.replace('minecraft:pale_garden', 'minecraft:dark_forest') }
+        }
     }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = targetJava
+    dependsOn(tasks.named('generateTargetPlatform'))
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_25
-    targetCompatibility = JavaVersion.VERSION_25
-    withSourcesJar()
-}
-
-jar {
-    from("LICENSE") {
-        rename { "LICENSE_OmniIsle_OmniIsle" }
-    }
+    sourceCompatibility = JavaVersion.toVersion(targetJava)
+    targetCompatibility = JavaVersion.toVersion(targetJava)
 }

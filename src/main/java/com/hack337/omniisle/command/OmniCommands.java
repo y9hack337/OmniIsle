@@ -5,7 +5,7 @@ import com.hack337.omniisle.worldgen.OmniBiomeSource;
 import java.util.StringJoiner;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -20,9 +20,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
 public final class OmniCommands {
     private OmniCommands() {}
 
-    public static void registerCommands() {
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-            dispatcher.register(Commands.literal("omniisle")
+    public static void registerCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("omniisle")
                 .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                 .then(Commands.literal("verify").executes(context -> {
                     ServerLevel world = context.getSource().getLevel();
@@ -55,7 +54,6 @@ public final class OmniCommands {
                     ), false);
                     return Command.SINGLE_SUCCESS;
                 }))
-            )
-        );
+            );
     }
 }

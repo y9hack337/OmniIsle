@@ -469,7 +469,7 @@ public final class OmniIsleEditorScreen extends Screen {
             }
             EditorDraftStore.saveDraft(parent, snapshot);
             ((CreateWorldBridge)parent).omniisle$applyPack(
-                manager, true, configuration -> ClientScreenNavigator.open(minecraft, parent));
+                manager, true, configuration -> minecraft.gui.setScreen(parent));
         }));
     }
 

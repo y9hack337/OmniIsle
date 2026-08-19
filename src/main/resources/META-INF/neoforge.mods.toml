@@ -1,0 +1,32 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0-only"
+issueTrackerURL="https://github.com/y9hack337/OmniIsle/issues"
+
+[[mods]]
+modId="omniisle"
+version="${mod_version}"
+displayName="OmniIsle — All Biomes & Structures on One Island"
+displayURL="https://hack337.com"
+iconFile="assets/omniisle/icon.png"
+authors="Hack337"
+description='''
+An editable one-island world preset with selectable Overworld biomes and structures.
+'''
+
+[[mixins]]
+config="omniisle.client.mixins.json"
+
+[[dependencies.omniisle]]
+modId="neoforge"
+type="required"
+versionRange="[${neo_version},)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.omniisle]]
+modId="minecraft"
+type="required"
+versionRange="${minecraft_version_range}"
+ordering="NONE"
+side="BOTH"
