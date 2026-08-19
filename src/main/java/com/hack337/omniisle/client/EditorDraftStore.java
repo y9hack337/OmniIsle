@@ -2,7 +2,7 @@ package com.hack337.omniisle.client;
 
 import java.util.Map;
 import java.util.WeakHashMap;
-import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+import net.minecraft.client.gui.screen.world.CreateWorldScreen;
 
 public final class EditorDraftStore {
     private static final Map<CreateWorldScreen, IslandDraft> SESSIONS = new WeakHashMap<>();

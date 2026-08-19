@@ -6,11 +6,13 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.hack337.omniisle.OmniIsleIds;
 import java.util.List;
 import java.util.stream.Stream;
-import net.minecraft.core.Holder;
-import net.minecraft.core.Registry;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeSource;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.util.Identifier;
+import net.minecraft.world.biome.Biome;
+import net.minecraft.world.biome.source.BiomeSource;
+import net.minecraft.world.biome.source.util.MultiNoiseUtil;
 
 /** A climate-based primary-biome source with broad, organically curved regions. */
 public final class OmniBiomeSource extends BiomeSource {
@@ -24,44 +26,44 @@ public final class OmniBiomeSource extends BiomeSource {
     private static final int SANDY_BEACH_MAX_Y = 70;
     private static final int ROCKY_COAST_MAX_Y = 86;
 
-    public static final MapCodec<OmniBiomeSource> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-        Biome.CODEC.listOf().fieldOf("land_biomes").forGetter(s -> s.landBiomes),
-        Biome.CODEC.listOf().optionalFieldOf("enabled_land_biomes", List.of()).forGetter(s -> s.enabledLandBiomes),
-        Biome.CODEC.listOf().fieldOf("shore_biomes").forGetter(s -> s.shoreBiomes),
-        Biome.CODEC.listOf().optionalFieldOf("enabled_shore_biomes", List.of()).forGetter(s -> s.enabledShoreBiomes),
-        Biome.CODEC.listOf().fieldOf("ocean_biomes").forGetter(s -> s.oceanBiomes),
-        Biome.CODEC.listOf().optionalFieldOf("enabled_ocean_biomes", List.of()).forGetter(s -> s.enabledOceanBiomes),
-        Biome.CODEC.listOf().optionalFieldOf("river_biomes", List.of()).forGetter(s -> s.riverBiomes),
-        Biome.CODEC.listOf().optionalFieldOf("enabled_river_biomes", List.of()).forGetter(s -> s.enabledRiverBiomes),
-        Biome.CODEC.listOf().fieldOf("cave_biomes").forGetter(s -> s.caveBiomes),
-        Biome.CODEC.listOf().optionalFieldOf("enabled_cave_biomes", List.of()).forGetter(s -> s.enabledCaveBiomes),
+    public static final Codec<OmniBiomeSource> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+        Biome.REGISTRY_CODEC.listOf().fieldOf("land_biomes").forGetter(s -> s.landBiomes),
+        Biome.REGISTRY_CODEC.listOf().optionalFieldOf("enabled_land_biomes", List.of()).forGetter(s -> s.enabledLandBiomes),
+        Biome.REGISTRY_CODEC.listOf().fieldOf("shore_biomes").forGetter(s -> s.shoreBiomes),
+        Biome.REGISTRY_CODEC.listOf().optionalFieldOf("enabled_shore_biomes", List.of()).forGetter(s -> s.enabledShoreBiomes),
+        Biome.REGISTRY_CODEC.listOf().fieldOf("ocean_biomes").forGetter(s -> s.oceanBiomes),
+        Biome.REGISTRY_CODEC.listOf().optionalFieldOf("enabled_ocean_biomes", List.of()).forGetter(s -> s.enabledOceanBiomes),
+        Biome.REGISTRY_CODEC.listOf().optionalFieldOf("river_biomes", List.of()).forGetter(s -> s.riverBiomes),
+        Biome.REGISTRY_CODEC.listOf().optionalFieldOf("enabled_river_biomes", List.of()).forGetter(s -> s.enabledRiverBiomes),
+        Biome.REGISTRY_CODEC.listOf().fieldOf("cave_biomes").forGetter(s -> s.caveBiomes),
+        Biome.REGISTRY_CODEC.listOf().optionalFieldOf("enabled_cave_biomes", List.of()).forGetter(s -> s.enabledCaveBiomes),
         Codec.intRange(384, 2048).optionalFieldOf("climate_scale", 720).forGetter(s -> s.climateScale),
         Codec.LONG.optionalFieldOf("biome_seed", 0L).forGetter(s -> s.biomeSeed)
     ).apply(instance, OmniBiomeSource::new));
 
-    private final List<Holder<Biome>> landBiomes;
-    private final List<Holder<Biome>> enabledLandBiomes;
-    private final List<Holder<Biome>> shoreBiomes;
-    private final List<Holder<Biome>> enabledShoreBiomes;
-    private final List<Holder<Biome>> oceanBiomes;
-    private final List<Holder<Biome>> enabledOceanBiomes;
-    private final List<Holder<Biome>> riverBiomes;
-    private final List<Holder<Biome>> enabledRiverBiomes;
-    private final List<Holder<Biome>> caveBiomes;
-    private final List<Holder<Biome>> enabledCaveBiomes;
+    private final List<RegistryEntry<Biome>> landBiomes;
+    private final List<RegistryEntry<Biome>> enabledLandBiomes;
+    private final List<RegistryEntry<Biome>> shoreBiomes;
+    private final List<RegistryEntry<Biome>> enabledShoreBiomes;
+    private final List<RegistryEntry<Biome>> oceanBiomes;
+    private final List<RegistryEntry<Biome>> enabledOceanBiomes;
+    private final List<RegistryEntry<Biome>> riverBiomes;
+    private final List<RegistryEntry<Biome>> enabledRiverBiomes;
+    private final List<RegistryEntry<Biome>> caveBiomes;
+    private final List<RegistryEntry<Biome>> enabledCaveBiomes;
     private final int climateScale;
     private final long biomeSeed;
 
-    public OmniBiomeSource(List<Holder<Biome>> landBiomes,
-                             List<Holder<Biome>> enabledLandBiomes,
-                             List<Holder<Biome>> shoreBiomes,
-                             List<Holder<Biome>> enabledShoreBiomes,
-                             List<Holder<Biome>> oceanBiomes,
-                             List<Holder<Biome>> enabledOceanBiomes,
-                             List<Holder<Biome>> riverBiomes,
-                             List<Holder<Biome>> enabledRiverBiomes,
-                             List<Holder<Biome>> caveBiomes,
-                             List<Holder<Biome>> enabledCaveBiomes,
+    public OmniBiomeSource(List<RegistryEntry<Biome>> landBiomes,
+                             List<RegistryEntry<Biome>> enabledLandBiomes,
+                             List<RegistryEntry<Biome>> shoreBiomes,
+                             List<RegistryEntry<Biome>> enabledShoreBiomes,
+                             List<RegistryEntry<Biome>> oceanBiomes,
+                             List<RegistryEntry<Biome>> enabledOceanBiomes,
+                             List<RegistryEntry<Biome>> riverBiomes,
+                             List<RegistryEntry<Biome>> enabledRiverBiomes,
+                             List<RegistryEntry<Biome>> caveBiomes,
+                             List<RegistryEntry<Biome>> enabledCaveBiomes,
                              int climateScale,
                              long biomeSeed) {
         if (landBiomes.size() < 18 || shoreBiomes.size() < 3 || oceanBiomes.size() < 6
@@ -83,21 +85,21 @@ public final class OmniBiomeSource extends BiomeSource {
     }
 
     @Override
-    protected Stream<Holder<Biome>> collectPossibleBiomes() {
+    protected Stream<RegistryEntry<Biome>> biomeStream() {
         return Stream.of(landBiomes, enabledLandBiomes, shoreBiomes, enabledShoreBiomes,
             oceanBiomes, enabledOceanBiomes, riverBiomes, enabledRiverBiomes,
             caveBiomes, enabledCaveBiomes).flatMap(List::stream).distinct();
     }
 
     @Override
-    protected MapCodec<? extends BiomeSource> codec() {
+    protected Codec<? extends BiomeSource> getCodec() {
         return CODEC;
     }
 
     @Override
-    public Holder<Biome> getNoiseBiome(int biomeX, int biomeY, int biomeZ, net.minecraft.world.level.biome.Climate.Sampler sampler) {
-        net.minecraft.world.level.biome.Climate.TargetPoint point = sampler.sample(biomeX, biomeY, biomeZ);
-        double continentalness = net.minecraft.world.level.biome.Climate.unquantizeCoord(point.continentalness());
+    public RegistryEntry<Biome> getBiome(int biomeX, int biomeY, int biomeZ, MultiNoiseUtil.MultiNoiseSampler sampler) {
+        MultiNoiseUtil.NoiseValuePoint point = sampler.sample(biomeX, biomeY, biomeZ);
+        double continentalness = MultiNoiseUtil.toFloat(point.continentalnessNoise());
         int x = biomeX << 2;
         int y = biomeY << 2;
         int z = biomeZ << 2;
@@ -109,8 +111,8 @@ public final class OmniBiomeSource extends BiomeSource {
             if (y > SANDY_BEACH_MAX_Y) return elevatedCoast(climate, continentalness, x, z);
             return shoreBiome(climate);
         }
-        double erosion = net.minecraft.world.level.biome.Climate.unquantizeCoord(point.erosion());
-        double weirdness = net.minecraft.world.level.biome.Climate.unquantizeCoord(point.weirdness());
+        double erosion = MultiNoiseUtil.toFloat(point.erosionNoise());
+        double weirdness = MultiNoiseUtil.toFloat(point.weirdnessNoise());
         if (y >= 0 && !riverBiomes.isEmpty() && isRiverValley(continentalness, erosion, weirdness)) {
             return selectEnabled(enabledRiverBiomes, riverBiomes,
                 climate.temperature < 0.26 ? "frozen_river" : "river");
@@ -127,7 +129,7 @@ public final class OmniBiomeSource extends BiomeSource {
         return Math.abs(weirdness) <= 0.05 && (erosion >= -0.375 || continentalness < 0.05);
     }
 
-    private Holder<Biome> oceanBiome(Climate climate, double continentalness) {
+    private RegistryEntry<Biome> oceanBiome(Climate climate, double continentalness) {
         boolean deep = continentalness < -0.58;
         String preferred;
         if (climate.temperature < 0.16) preferred = deep ? "deep_frozen_ocean" : "frozen_ocean";
@@ -138,20 +140,20 @@ public final class OmniBiomeSource extends BiomeSource {
         return selectEnabled(enabledOceanBiomes, oceanBiomes, preferred);
     }
 
-    private Holder<Biome> shoreBiome(Climate climate) {
+    private RegistryEntry<Biome> shoreBiome(Climate climate) {
         if (climate.temperature < 0.24) return selectEnabled(enabledShoreBiomes, shoreBiomes, "snowy_beach");
         if (climate.mountains > 0.67) return selectEnabled(enabledShoreBiomes, shoreBiomes, "stony_shore");
         return selectEnabled(enabledShoreBiomes, shoreBiomes, "beach");
     }
 
-    private Holder<Biome> elevatedCoast(Climate climate, double continentalness, int x, int z) {
-        for (Holder<Biome> entry : enabledShoreBiomes) {
+    private RegistryEntry<Biome> elevatedCoast(Climate climate, double continentalness, int x, int z) {
+        for (RegistryEntry<Biome> entry : enabledShoreBiomes) {
             if (path(entry).equals("stony_shore")) return entry;
         }
         return landBiome(climate, continentalness, x, z);
     }
 
-    private Holder<Biome> landBiome(Climate c, double continentalness, int x, int z) {
+    private RegistryEntry<Biome> landBiome(Climate c, double continentalness, int x, int z) {
         // One small special district instead of repeating bright mushroom polygons everywhere.
         double mushroomX = x + 560.0 + c.warpX * 0.35;
         double mushroomZ = z - 320.0 + c.warpZ * 0.35;
@@ -189,14 +191,14 @@ public final class OmniBiomeSource extends BiomeSource {
         return continentalness < 0.32 ? enabledLand(9, x, z) : enabledLand(10, x, z);
     }
 
-    private Holder<Biome> enabledLand(int preferredIndex, int x, int z) {
-        List<Holder<Biome>> family = enabledLandBiomes.stream()
+    private RegistryEntry<Biome> enabledLand(int preferredIndex, int x, int z) {
+        List<RegistryEntry<Biome>> family = enabledLandBiomes.stream()
             .filter(entry -> landFamily(path(entry)) == preferredIndex).toList();
         if (!family.isEmpty()) return choosePatch(family, x, z, preferredIndex);
 
         int bestDistance = Integer.MAX_VALUE;
-        java.util.ArrayList<Holder<Biome>> nearest = new java.util.ArrayList<>();
-        for (Holder<Biome> entry : enabledLandBiomes) {
+        java.util.ArrayList<RegistryEntry<Biome>> nearest = new java.util.ArrayList<>();
+        for (RegistryEntry<Biome> entry : enabledLandBiomes) {
             int candidate = landFamily(path(entry));
             if (candidate < 0) continue;
             int distance = Math.min(Math.floorMod(candidate - preferredIndex, 18),
@@ -210,13 +212,13 @@ public final class OmniBiomeSource extends BiomeSource {
         return choosePatch(nearest.isEmpty() ? enabledLandBiomes : nearest, x, z, preferredIndex);
     }
 
-    private boolean shouldUseCaveBiome(int x, int y, int z, net.minecraft.world.level.biome.Climate.TargetPoint point) {
-        double depth = net.minecraft.world.level.biome.Climate.unquantizeCoord(point.depth());
+    private boolean shouldUseCaveBiome(int x, int y, int z, MultiNoiseUtil.NoiseValuePoint point) {
+        double depth = MultiNoiseUtil.toFloat(point.depth());
         double cavePatch = fbm(x / 360.0, z / 360.0, saltedSeed(biomeSeed, 901));
         return y < 0 ? cavePatch > -0.28 : depth > 0.12 && cavePatch > 0.34;
     }
 
-    private Holder<Biome> caveBiome(Climate climate, int x, int y, int z) {
+    private RegistryEntry<Biome> caveBiome(Climate climate, int x, int y, int z) {
         if (y < 0 && fbm(x / 520.0, z / 520.0, saltedSeed(biomeSeed, 977)) > 0.02) {
             return selectEnabled(enabledCaveBiomes, caveBiomes, "deep_dark");
         }
@@ -224,8 +226,8 @@ public final class OmniBiomeSource extends BiomeSource {
             climate.humidity > 0.52 ? "lush_caves" : "dripstone_caves");
     }
 
-    private Holder<Biome> selectEnabled(List<Holder<Biome>> enabled,
-                                                List<Holder<Biome>> fallback,
+    private RegistryEntry<Biome> selectEnabled(List<RegistryEntry<Biome>> enabled,
+                                                List<RegistryEntry<Biome>> fallback,
                                                 String preferredPath) {
         String[] priorities = switch (preferredPath) {
             case "deep_frozen_ocean" -> new String[] {"deep_frozen_ocean", "frozen_ocean", "deep_cold_ocean", "cold_ocean"};
@@ -238,14 +240,14 @@ public final class OmniBiomeSource extends BiomeSource {
             default -> new String[] {preferredPath};
         };
         for (String candidate : priorities) {
-            for (Holder<Biome> entry : enabled) {
+            for (RegistryEntry<Biome> entry : enabled) {
                 if (path(entry).equals(candidate)) return entry;
             }
         }
         return enabled.isEmpty() ? fallback.get(0) : enabled.get(0);
     }
 
-    private Holder<Biome> choosePatch(List<Holder<Biome>> choices, int x, int z, int salt) {
+    private RegistryEntry<Biome> choosePatch(List<RegistryEntry<Biome>> choices, int x, int z, int salt) {
         if (choices.size() == 1) return choices.get(0);
         double patch = fbm(x / 420.0, z / 420.0, saltedSeed(biomeSeed, 1201 + salt * 37));
         int index = Math.min(choices.size() - 1,
@@ -253,8 +255,8 @@ public final class OmniBiomeSource extends BiomeSource {
         return choices.get(index);
     }
 
-    private static String path(Holder<Biome> entry) {
-        return entry.unwrapKey().map(key -> key.identifier().getPath()).orElse("");
+    private static String path(RegistryEntry<Biome> entry) {
+        return entry.getKey().map(key -> key.getValue().getPath()).orElse("");
     }
 
     private static int landFamily(String path) {
@@ -340,6 +342,6 @@ public final class OmniBiomeSource extends BiomeSource {
     private record Climate(double temperature, double humidity, double mountains, double warpX, double warpZ) {}
 
     public static void registerCodec() {
-        Registry.register(BuiltInRegistries.BIOME_SOURCE, OmniIsleIds.id("island_biomes"), CODEC);
+        Registry.register(Registries.BIOME_SOURCE, OmniIsleIds.id("island_biomes"), CODEC);
     }
 }

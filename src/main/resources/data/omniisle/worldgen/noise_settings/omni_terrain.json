@@ -244,13 +244,6 @@
       "xz_scale": 1.0,
       "y_scale": 1.0
     },
-    "preliminary_surface_level": {
-      "type": "minecraft:find_top_surface",
-      "cell_height": 8,
-      "density": "omniisle:overworld/sloped_cheese",
-      "lower_bound": -64,
-      "upper_bound": 320
-    },
     "ridges": "minecraft:overworld/ridges",
     "temperature": {
       "type": "minecraft:shifted_noise",

@@ -1,7 +1,7 @@
 package com.hack337.omniisle.continent;
 
 import java.util.List;
-import net.minecraft.util.Mth;
+import net.minecraft.util.math.MathHelper;
 
 public class LandmassSampler {
     private final List<ShapeLayerSettings> continents;
@@ -36,7 +36,7 @@ public class LandmassSampler {
             z *= c.zSize;
             double v = this.radialFalloff(x, z) * 2.0;
             if (v > 0.5) {
-                v += (double)Mth.cos((float)v * (float) Math.PI) * noise;
+                v += (double)MathHelper.cos((float)v * (float) Math.PI) * noise;
             }
 
             v *= (double)c.multiplier;
