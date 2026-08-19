@@ -34,8 +34,7 @@ public abstract class WorldTypeEditorMixin {
     private void omniisle$openEditor(CallbackInfo ci) {
         if (isIsland(this$0.getUiState())) {
             this$0.getUiState().onChanged();
-            com.hack337.omniisle.client.ClientScreenNavigator.open(
-                net.minecraft.client.Minecraft.getInstance(), new OmniIsleEditorScreen(this$0));
+            net.minecraft.client.Minecraft.getInstance().setScreen(new OmniIsleEditorScreen(this$0));
             ci.cancel();
         }
     }
