@@ -5,15 +5,16 @@ import com.mojang.serialization.MapCodec;
 import com.hack337.omniisle.OmniIsleIds;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.Optional;
-import net.minecraft.core.Registry;
-import net.minecraft.core.Vec3i;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
-import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
-import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadType;
-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
-import net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Vec3i;
+import net.minecraft.world.gen.chunk.placement.RandomSpreadStructurePlacement;
+import net.minecraft.world.gen.chunk.placement.SpreadType;
+import net.minecraft.world.gen.chunk.placement.StructurePlacement;
+import net.minecraft.world.gen.chunk.placement.StructurePlacementCalculator;
+import net.minecraft.world.gen.chunk.placement.StructurePlacementType;
 
 /** A single exact start chunk for a structure set. */
 public final class SingleStructurePlacement extends RandomSpreadStructurePlacement {
@@ -31,28 +32,28 @@ public final class SingleStructurePlacement extends RandomSpreadStructurePlaceme
 
     public SingleStructurePlacement(int chunkX, int chunkZ, boolean enabled) {
         super(Vec3i.ZERO, StructurePlacement.FrequencyReductionMethod.DEFAULT, 1.0F, 0,
-            Optional.empty(), 4096, 0, RandomSpreadType.LINEAR);
+            Optional.empty(), 4096, 0, SpreadType.LINEAR);
         this.chunkX = chunkX;
         this.chunkZ = chunkZ;
         this.enabled = enabled;
     }
 
     @Override
-    public ChunkPos getPotentialStructureChunk(long seed, int chunkX, int chunkZ) {
+    public ChunkPos getStartChunk(long seed, int chunkX, int chunkZ) {
         return new ChunkPos(this.chunkX, this.chunkZ);
     }
 
     @Override
-    protected boolean isPlacementChunk(ChunkGeneratorStructureState calculator, int chunkX, int chunkZ) {
+    protected boolean isStartChunk(StructurePlacementCalculator calculator, int chunkX, int chunkZ) {
         return enabled && chunkX == this.chunkX && chunkZ == this.chunkZ;
     }
 
     @Override
-    public StructurePlacementType<?> type() {
+    public StructurePlacementType<?> getType() {
         return TYPE;
     }
 
     public static void registerType() {
-        Registry.register(BuiltInRegistries.STRUCTURE_PLACEMENT, OmniIsleIds.id("fixed"), TYPE);
+        Registry.register(Registries.STRUCTURE_PLACEMENT, OmniIsleIds.id("fixed"), TYPE);
     }
 }

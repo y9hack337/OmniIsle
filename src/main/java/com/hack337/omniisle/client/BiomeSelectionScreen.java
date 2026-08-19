@@ -1,10 +1,9 @@
 package com.hack337.omniisle.client;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.text.Text;
 
 /** Compact companion page used when the GUI scale leaves no room for the full checklist. */
 final class BiomeSelectionScreen extends Screen {
@@ -18,7 +17,7 @@ final class BiomeSelectionScreen extends Screen {
     private int listHeight;
 
     BiomeSelectionScreen(OmniIsleEditorScreen owner, IslandDraft state) {
-        super(Component.translatable("omniisle.editor.biomes"));
+        super(Text.translatable("omniisle.editor.biomes"));
         this.owner = owner;
         this.state = state;
     }
@@ -29,32 +28,32 @@ final class BiomeSelectionScreen extends Screen {
         listHeight = Math.max(90, height - 92);
         listX = (width - listWidth) / 2;
         listY = 48;
-        addRenderableWidget(Button.builder(Component.translatable("omniisle.editor.reroll"), button -> {
+        addDrawableChild(ButtonWidget.builder(Text.translatable("omniisle.editor.reroll"), button -> {
             state.rerollBiomes();
             owner.refreshPreview();
-        }).bounds(width / 2 - 75, 27, 150, 20).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.back"), button -> onClose())
-            .bounds(width / 2 - 75, height - 27, 150, 20).build());
+        }).dimensions(width / 2 - 75, 27, 150, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.translatable("gui.back"), button -> close())
+            .dimensions(width / 2 - 75, height - 27, 150, 20).build());
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractBackground(context, mouseX, mouseY, delta);
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        super.renderBackground(context, mouseX, mouseY, delta);
         context.fill(0, 0, width, height, 0x30000000);
         panel(context, listX - 5, listY - 5, listWidth + 10, listHeight + 10, 0xFF202B2C);
-        context.centeredText(font, title, width / 2, 10, 0xFFF4E8C1);
+        context.drawCenteredTextWithShadow(textRenderer, title, width / 2, 10, 0xFFF4E8C1);
         renderList(context, mouseX, mouseY);
     }
 
-    private void renderList(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+    private void renderList(DrawContext context, int mouseX, int mouseY) {
         context.fill(listX, listY, listX + listWidth, listY + listHeight, 0xF0101717);
-        context.outline(listX, listY, listWidth, listHeight, 0xFF819086);
+        context.drawBorder(listX, listY, listWidth, listHeight, 0xFF819086);
         int middle = listX + listWidth / 2;
         context.fill(showStructures ? middle : listX + 1, listY + 1,
             showStructures ? listX + listWidth - 1 : middle, listY + 19, 0xFF435A47);
-        context.centeredText(font, Component.translatable("omniisle.editor.biomes"),
+        context.drawCenteredTextWithShadow(textRenderer, Text.translatable("omniisle.editor.biomes"),
             listX + listWidth / 4, listY + 6, showStructures ? 0xFFAAAAAA : 0xFFFFFF);
-        context.centeredText(font, Component.translatable("omniisle.editor.structures"),
+        context.drawCenteredTextWithShadow(textRenderer, Text.translatable("omniisle.editor.structures"),
             listX + listWidth * 3 / 4, listY + 6, showStructures ? 0xFFFFFF : 0xFFAAAAAA);
 
         int rowHeight = 15;
@@ -72,25 +71,25 @@ final class BiomeSelectionScreen extends Screen {
                 && mouseY >= y && mouseY < y + rowHeight;
             if (hovered) context.fill(listX + 2, y, listX + listWidth - 2, y + rowHeight, 0x6652684F);
             boolean checked;
-            Component label;
+            Text label;
             int marker;
             if (showStructures) {
                 IslandDraft.StructureOption option = IslandDraft.STRUCTURE_OPTIONS.get(index);
                 checked = state.isStructureEnabled(option);
-                label = Component.translatable(option.translationKey);
+                label = Text.translatable(option.translationKey);
                 marker = 0xFFE1B866;
             } else {
                 BiomePreview.Type biome = IslandDraft.OVERWORLD_BIOMES.get(index);
                 checked = state.isBiomeEnabled(biome);
-                label = Component.translatable(biome.translationKey());
+                label = Text.translatable(biome.translationKey());
                 marker = biome.color;
             }
             colorCircle(context, listX + 8, y + 7, marker);
             int boxX = listX + 17;
-            context.outline(boxX, y + 3, 9, 9, 0xFFD0D0D0);
+            context.drawBorder(boxX, y + 3, 9, 9, 0xFFD0D0D0);
             if (checked) context.fill(boxX + 2, y + 5, boxX + 7, y + 10, 0xFF55FF55);
-            context.text(font, shortened(label, listWidth - 40), listX + 30, y + 3,
-                checked ? 0xFFFFFF : 0xFF777777, false);
+            context.drawTextWithShadow(textRenderer, shortened(label, listWidth - 40), listX + 30, y + 3,
+                checked ? 0xFFFFFF : 0xFF777777);
         }
         if (maxScroll > 0) {
             int trackY = listY + 20;
@@ -103,10 +102,7 @@ final class BiomeSelectionScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        double mouseX = event.x();
-        double mouseY = event.y();
-        int button = event.button();
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0 && insideList(mouseX, mouseY)) {
             if (mouseY < listY + 20) {
                 showStructures = mouseX >= listX + listWidth / 2;
@@ -123,7 +119,7 @@ final class BiomeSelectionScreen extends Screen {
             }
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
@@ -143,24 +139,24 @@ final class BiomeSelectionScreen extends Screen {
     }
 
     @Override
-    public void onClose() {
+    public void close() {
         owner.refreshPreview();
-        ClientScreenNavigator.open(minecraft, owner);
+        client.setScreen(owner);
     }
 
-    private static void colorCircle(GuiGraphicsExtractor context, int x, int y, int color) {
+    private static void colorCircle(DrawContext context, int x, int y, int color) {
         context.fill(x - 2, y - 4, x + 3, y + 5, color);
         context.fill(x - 4, y - 2, x + 5, y + 3, color);
     }
 
-    private String shortened(Component label, int maxWidth) {
+    private String shortened(Text label, int maxWidth) {
         String value = label.getString();
-        if (font.width(value) <= maxWidth) return value;
+        if (textRenderer.getWidth(value) <= maxWidth) return value;
         String ellipsis = "…";
-        return font.plainSubstrByWidth(value, Math.max(0, maxWidth - font.width(ellipsis))) + ellipsis;
+        return textRenderer.trimToWidth(value, Math.max(0, maxWidth - textRenderer.getWidth(ellipsis))) + ellipsis;
     }
 
-    private static void panel(GuiGraphicsExtractor context, int x, int y, int w, int h, int interior) {
+    private static void panel(DrawContext context, int x, int y, int w, int h, int interior) {
         context.fill(x, y, x + w, y + h, 0xFF090B0A);
         context.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF788078);
         context.fill(x + 2, y + 2, x + w - 2, y + h - 2, 0xFF343A35);

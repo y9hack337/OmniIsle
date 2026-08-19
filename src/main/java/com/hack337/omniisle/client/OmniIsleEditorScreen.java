@@ -1,24 +1,22 @@
 package com.hack337.omniisle.client;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.datafixers.util.Pair;
 import com.hack337.omniisle.mixin.client.CreateWorldBridge;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.AbstractSliderButton;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.CycleButton;
-import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
-import net.minecraft.server.packs.repository.PackRepository;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.world.CreateWorldScreen;
+import net.minecraft.client.gui.tooltip.Tooltip;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.CyclingButtonWidget;
+import net.minecraft.client.gui.widget.SliderWidget;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.resource.ResourcePackManager;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
 
 public final class OmniIsleEditorScreen extends Screen {
     private enum Tool { LAND, ERASER }
@@ -26,7 +24,7 @@ public final class OmniIsleEditorScreen extends Screen {
     private final CreateWorldScreen parent;
     private final IslandDraft state;
     private final Identifier previewId;
-    private DynamicTexture previewTexture;
+    private NativeImageBackedTexture previewTexture;
     private boolean previewDirty = true;
     private long lastPreviewUpload;
     private Tool tool = Tool.LAND;
@@ -48,18 +46,18 @@ public final class OmniIsleEditorScreen extends Screen {
     private int lastPaintX = -1;
     private int lastPaintZ = -1;
     private boolean saving;
-    private Component status = Component.empty();
-    private Button landButton;
-    private Button eraserButton;
-    private Button newShapeButton;
-    private Button newBiomesButton;
-    private Button doneButton;
+    private Text status = Text.empty();
+    private ButtonWidget landButton;
+    private ButtonWidget eraserButton;
+    private ButtonWidget newShapeButton;
+    private ButtonWidget newBiomesButton;
+    private ButtonWidget doneButton;
 
     public OmniIsleEditorScreen(CreateWorldScreen parent) {
-        super(Component.translatable("omniisle.editor.title"));
+        super(Text.translatable("omniisle.editor.title"));
         this.parent = parent;
         this.state = EditorDraftStore.openDraft(parent);
-        this.previewId = Identifier.fromNamespaceAndPath("omniisle", "editor/preview_" + Integer.toHexString(System.identityHashCode(this)));
+        this.previewId = Identifier.of("omniisle", "editor/preview_" + Integer.toHexString(System.identityHashCode(this)));
     }
 
     @Override
@@ -82,67 +80,67 @@ public final class OmniIsleEditorScreen extends Screen {
         biomeListHeight = previewSize;
         int y = previewY;
 
-        CycleButton<IslandDraft.Preset> preset = CycleButton
-            .<IslandDraft.Preset>builder(value -> Component.translatable(value.translationKey), state.preset())
-            .withValues(java.util.List.of(IslandDraft.Preset.values()))
-            .create(controlsX, y, controlsWidth, 20, Component.translatable("omniisle.editor.preset"), (button, value) -> {
+        CyclingButtonWidget<IslandDraft.Preset> preset = CyclingButtonWidget
+            .<IslandDraft.Preset>builder(value -> Text.translatable(value.translationKey))
+            .values(java.util.List.of(IslandDraft.Preset.values())).initially(state.preset())
+            .build(controlsX, y, controlsWidth, 20, Text.translatable("omniisle.editor.preset"), (button, value) -> {
                 state.setPreset(value);
                 invalidatePreview();
             });
-        addRenderableWidget(preset);
+        addDrawableChild(preset);
         y += 24;
 
-        addRenderableWidget(new IslandSizeSlider(controlsX, y, controlsWidth, 20));
+        addDrawableChild(new IslandSizeSlider(controlsX, y, controlsWidth, 20));
         y += 28;
 
-        landButton = addRenderableWidget(Button.builder(Component.translatable("omniisle.editor.land.short"), button -> selectTool(Tool.LAND))
-            .bounds(controlsX, y, 113, 20).tooltip(Tooltip.create(Component.translatable("omniisle.editor.land.tooltip"))).build());
-        eraserButton = addRenderableWidget(Button.builder(Component.translatable("omniisle.editor.eraser.short"), button -> selectTool(Tool.ERASER))
-            .bounds(controlsX + 117, y, 113, 20).tooltip(Tooltip.create(Component.translatable("omniisle.editor.eraser.tooltip"))).build());
+        landButton = addDrawableChild(ButtonWidget.builder(Text.translatable("omniisle.editor.land.short"), button -> selectTool(Tool.LAND))
+            .dimensions(controlsX, y, 113, 20).tooltip(Tooltip.of(Text.translatable("omniisle.editor.land.tooltip"))).build());
+        eraserButton = addDrawableChild(ButtonWidget.builder(Text.translatable("omniisle.editor.eraser.short"), button -> selectTool(Tool.ERASER))
+            .dimensions(controlsX + 117, y, 113, 20).tooltip(Tooltip.of(Text.translatable("omniisle.editor.eraser.tooltip"))).build());
         updateToolButtons();
         y += 24;
 
-        addRenderableWidget(new BrushSizeSlider(controlsX, y, controlsWidth, 20));
+        addDrawableChild(new BrushSizeSlider(controlsX, y, controlsWidth, 20));
         y += 28;
 
-        newShapeButton = addRenderableWidget(Button.builder(Component.translatable("omniisle.editor.new_shape.short"), button -> {
+        newShapeButton = addDrawableChild(ButtonWidget.builder(Text.translatable("omniisle.editor.new_shape.short"), button -> {
             state.rerollShape();
             invalidatePreview();
-        }).bounds(controlsX, y, 113, 20).tooltip(Tooltip.create(Component.translatable("omniisle.editor.new_shape.tooltip"))).build());
-        newBiomesButton = addRenderableWidget(Button.builder(Component.translatable("omniisle.editor.new_biomes.short"), button -> {
+        }).dimensions(controlsX, y, 113, 20).tooltip(Tooltip.of(Text.translatable("omniisle.editor.new_shape.tooltip"))).build());
+        newBiomesButton = addDrawableChild(ButtonWidget.builder(Text.translatable("omniisle.editor.new_biomes.short"), button -> {
             if (compactLayout) {
-                ClientScreenNavigator.open(minecraft, new BiomeSelectionScreen(this, state));
+                client.setScreen(new BiomeSelectionScreen(this, state));
             } else {
                 state.rerollBiomes();
                 invalidatePreview();
             }
-        }).bounds(controlsX + 117, y, 113, 20).tooltip(Tooltip.create(Component.translatable(
+        }).dimensions(controlsX + 117, y, 113, 20).tooltip(Tooltip.of(Text.translatable(
             compactLayout ? "omniisle.editor.biomes.tooltip" : "omniisle.editor.new_biomes.tooltip"))).build());
 
         int bottomY = Math.min(height - 29, previewY + previewSize + 20);
-        doneButton = addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> commitDesign())
-            .bounds(width / 2 - 154, bottomY, 150, 20).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.cancel"), button -> onClose())
-            .bounds(width / 2 + 4, bottomY, 150, 20).build());
+        doneButton = addDrawableChild(ButtonWidget.builder(Text.translatable("gui.done"), button -> commitDesign())
+            .dimensions(width / 2 - 154, bottomY, 150, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.translatable("gui.cancel"), button -> close())
+            .dimensions(width / 2 + 4, bottomY, 150, 20).build());
 
         if (previewTexture == null) {
             previewTexture = createPreviewTexture();
-            minecraft.getTextureManager().register(previewId, previewTexture);
+            client.getTextureManager().registerTexture(previewId, previewTexture);
         }
         invalidatePreview();
     }
 
     /** Bridges the constructor signature changed by Minecraft 1.21.5. */
-    private static DynamicTexture createPreviewTexture() {
+    private static NativeImageBackedTexture createPreviewTexture() {
         try {
-            var named = DynamicTexture.class.getDeclaredConstructor(
+            var named = NativeImageBackedTexture.class.getDeclaredConstructor(
                 String.class, int.class, int.class, boolean.class);
             named.setAccessible(true);
             return named.newInstance("OmniIsle biome preview",
                 IslandDraft.RESOLUTION, IslandDraft.RESOLUTION, false);
         } catch (ReflectiveOperationException ignored) {
             try {
-                var legacy = DynamicTexture.class.getDeclaredConstructor(
+                var legacy = NativeImageBackedTexture.class.getDeclaredConstructor(
                     int.class, int.class, boolean.class);
                 legacy.setAccessible(true);
                 return legacy.newInstance(IslandDraft.RESOLUTION, IslandDraft.RESOLUTION, false);
@@ -159,10 +157,10 @@ public final class OmniIsleEditorScreen extends Screen {
 
     private void updateToolButtons() {
         if (landButton == null || eraserButton == null) return;
-        landButton.setMessage(Component.translatable("omniisle.editor.land.short")
-            .withStyle(tool == Tool.LAND ? ChatFormatting.GREEN : ChatFormatting.WHITE));
-        eraserButton.setMessage(Component.translatable("omniisle.editor.eraser.short")
-            .withStyle(tool == Tool.ERASER ? ChatFormatting.GREEN : ChatFormatting.WHITE));
+        landButton.setMessage(Text.translatable("omniisle.editor.land.short")
+            .formatted(tool == Tool.LAND ? Formatting.GREEN : Formatting.WHITE));
+        eraserButton.setMessage(Text.translatable("omniisle.editor.eraser.short")
+            .formatted(tool == Tool.ERASER ? Formatting.GREEN : Formatting.WHITE));
     }
 
     private void invalidatePreview() { previewDirty = true; }
@@ -170,7 +168,7 @@ public final class OmniIsleEditorScreen extends Screen {
     private void refreshPreviewTexture() {
         long now = System.nanoTime();
         if (!previewDirty || now - lastPreviewUpload < 16_000_000L || previewTexture == null) return;
-        NativeImage image = previewTexture.getPixels();
+        NativeImage image = previewTexture.getImage();
         int resolution = IslandDraft.RESOLUTION;
         for (int z = 0; z < resolution; z++) {
             for (int x = 0; x < resolution; x++) {
@@ -184,7 +182,7 @@ public final class OmniIsleEditorScreen extends Screen {
                 BiomePreview.Type preferred = BiomePreview.surface(
                     continentalness, state.worldX(x), state.worldZ(z), state.biomeSeed());
                 int color = state.selectBiome(preferred, state.worldX(x), state.worldZ(z)).color;
-                image.setPixel(x, z, color);
+                image.setColor(x, z, argbToAbgr(color));
             }
         }
         previewTexture.upload();
@@ -202,31 +200,31 @@ public final class OmniIsleEditorScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         refreshPreviewTexture();
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.render(context, mouseX, mouseY, delta);
         if (!saving && isInsidePreview(mouseX, mouseY)) drawBrushCursor(context, mouseX, mouseY);
         if (!status.getString().isEmpty()) {
-            context.centeredText(font, status, width / 2, height - 11,
+            context.drawCenteredTextWithShadow(textRenderer, status, width / 2, height - 11,
                 saving ? 0xFFFFA000 : 0xFFFF5555);
         }
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractBackground(context, mouseX, mouseY, delta);
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        super.renderBackground(context, mouseX, mouseY, delta);
         context.fill(0, 0, width, height, 0x24000000);
 
         int titleWidth = Math.min(250, width - 24);
         int titleX = (width - titleWidth) / 2;
         drawPanel(context, titleX, 7, titleWidth, 22, 0xFF26312D);
-        context.centeredText(font, title, width / 2, 14, 0xFFF4E8C1);
+        context.drawCenteredTextWithShadow(textRenderer, title, width / 2, 14, 0xFFF4E8C1);
 
         drawPanel(context, previewX - 6, previewY - 6, previewSize + 12, previewSize + 12, 0xFF25312E);
-        context.blit(RenderPipelines.GUI_TEXTURED, previewId, previewX, previewY, 0.0F, 0.0F,
-            previewSize, previewSize, IslandDraft.RESOLUTION, IslandDraft.RESOLUTION,
+        context.drawTexture(previewId, previewX, previewY, previewSize, previewSize, 0.0F, 0.0F,
+            IslandDraft.RESOLUTION, IslandDraft.RESOLUTION,
             IslandDraft.RESOLUTION, IslandDraft.RESOLUTION);
-        context.outline(previewX - 1, previewY - 1, previewSize + 2, previewSize + 2, 0xFFB6C1AA);
+        context.drawBorder(previewX - 1, previewY - 1, previewSize + 2, previewSize + 2, 0xFFB6C1AA);
 
         drawPanel(context, controlsX - 6, controlsY - 6, controlsWidth + 12, controlsHeight + 12, 0xFF2A302B);
         if (!compactLayout) {
@@ -239,36 +237,40 @@ public final class OmniIsleEditorScreen extends Screen {
         drawPanel(context, width / 2 - 162, bottomY - 5, 324, 30, 0xFF2A302B);
     }
 
-    private static void drawPanel(GuiGraphicsExtractor context, int x, int y, int panelWidth,
+    private static int argbToAbgr(int color) {
+        return color & 0xFF00FF00 | color >> 16 & 0x000000FF | color << 16 & 0x00FF0000;
+    }
+
+    private static void drawPanel(DrawContext context, int x, int y, int panelWidth,
                                            int panelHeight, int interior) {
         context.fill(x, y, x + panelWidth, y + panelHeight, 0xFF090B0A);
         context.fill(x + 1, y + 1, x + panelWidth - 1, y + panelHeight - 1, 0xFF788078);
         context.fill(x + 2, y + 2, x + panelWidth - 2, y + panelHeight - 2, 0xFF343A35);
         context.fill(x + 4, y + 4, x + panelWidth - 4, y + panelHeight - 4, interior);
-        context.horizontalLine(x + 4, x + panelWidth - 5, y + 4, 0xFF566158);
-        context.verticalLine(x + 4, y + 4, y + panelHeight - 5, 0xFF566158);
-        context.horizontalLine(x + 4, x + panelWidth - 5, y + panelHeight - 5, 0xFF141916);
-        context.verticalLine(x + panelWidth - 5, y + 4, y + panelHeight - 5, 0xFF141916);
+        context.drawHorizontalLine(x + 4, x + panelWidth - 5, y + 4, 0xFF566158);
+        context.drawVerticalLine(x + 4, y + 4, y + panelHeight - 5, 0xFF566158);
+        context.drawHorizontalLine(x + 4, x + panelWidth - 5, y + panelHeight - 5, 0xFF141916);
+        context.drawVerticalLine(x + panelWidth - 5, y + 4, y + panelHeight - 5, 0xFF141916);
     }
 
-    private void drawBrushCursor(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+    private void drawBrushCursor(DrawContext context, int mouseX, int mouseY) {
         int radius = Math.max(2, (int)Math.round(brushRadius * previewSize / (double)IslandDraft.RESOLUTION));
         int color = tool == Tool.LAND ? 0xD0FFFFFF : 0xD0FF6666;
-        context.horizontalLine(mouseX - radius, mouseX + radius, mouseY - radius, color);
-        context.horizontalLine(mouseX - radius, mouseX + radius, mouseY + radius, color);
-        context.verticalLine(mouseX - radius, mouseY - radius, mouseY + radius, color);
-        context.verticalLine(mouseX + radius, mouseY - radius, mouseY + radius, color);
+        context.drawHorizontalLine(mouseX - radius, mouseX + radius, mouseY - radius, color);
+        context.drawHorizontalLine(mouseX - radius, mouseX + radius, mouseY + radius, color);
+        context.drawVerticalLine(mouseX - radius, mouseY - radius, mouseY + radius, color);
+        context.drawVerticalLine(mouseX + radius, mouseY - radius, mouseY + radius, color);
     }
 
-    private void drawChoiceList(GuiGraphicsExtractor context, int mouseX, int mouseY) {
+    private void drawChoiceList(DrawContext context, int mouseX, int mouseY) {
         context.fill(biomeListX, biomeListY, biomeListX + biomeListWidth, biomeListY + biomeListHeight, 0xF0101717);
-        context.outline(biomeListX, biomeListY, biomeListWidth, biomeListHeight, 0xFF819086);
+        context.drawBorder(biomeListX, biomeListY, biomeListWidth, biomeListHeight, 0xFF819086);
         int middle = biomeListX + biomeListWidth / 2;
         context.fill(showStructures ? middle : biomeListX + 1, biomeListY + 1,
             showStructures ? biomeListX + biomeListWidth - 1 : middle, biomeListY + 19, 0xFF435A47);
-        context.centeredText(font, Component.translatable("omniisle.editor.biomes"),
+        context.drawCenteredTextWithShadow(textRenderer, Text.translatable("omniisle.editor.biomes"),
             biomeListX + biomeListWidth / 4, biomeListY + 6, showStructures ? 0xFFAAAAAA : 0xFFFFFF);
-        context.centeredText(font, Component.translatable("omniisle.editor.structures"),
+        context.drawCenteredTextWithShadow(textRenderer, Text.translatable("omniisle.editor.structures"),
             biomeListX + biomeListWidth * 3 / 4, biomeListY + 6, showStructures ? 0xFFFFFF : 0xFFAAAAAA);
         int rowHeight = 15;
         int firstY = biomeListY + 20;
@@ -284,27 +286,27 @@ public final class OmniIsleEditorScreen extends Screen {
                 && mouseY >= y && mouseY < y + rowHeight;
             if (hovered) context.fill(biomeListX + 2, y, biomeListX + biomeListWidth - 2, y + rowHeight, 0x6652684F);
             boolean checked;
-            Component label;
+            Text label;
             int markerColor;
             if (showStructures) {
                 IslandDraft.StructureOption option = IslandDraft.STRUCTURE_OPTIONS.get(index);
                 checked = state.isStructureEnabled(option);
-                label = Component.translatable(option.translationKey);
+                label = Text.translatable(option.translationKey);
                 markerColor = 0xFFE1B866;
             } else {
                 BiomePreview.Type biome = IslandDraft.OVERWORLD_BIOMES.get(index);
                 checked = state.isBiomeEnabled(biome);
-                label = Component.translatable(biome.translationKey());
+                label = Text.translatable(biome.translationKey());
                 markerColor = biome.color;
             }
             drawColorCircle(context, biomeListX + 8, y + 7, markerColor);
             int boxX = biomeListX + 17;
-            context.outline(boxX, y + 3, 9, 9, 0xFFD0D0D0);
+            context.drawBorder(boxX, y + 3, 9, 9, 0xFFD0D0D0);
             if (checked) {
                 context.fill(boxX + 2, y + 5, boxX + 7, y + 10, 0xFF55FF55);
             }
-            context.text(font, shortened(label, biomeListWidth - 40), biomeListX + 30, y + 3,
-                checked ? 0xFFFFFF : 0xFF777777, false);
+            context.drawTextWithShadow(textRenderer, shortened(label, biomeListWidth - 40), biomeListX + 30, y + 3,
+                checked ? 0xFFFFFF : 0xFF777777);
         }
         if (maxScroll > 0) {
             int trackY = biomeListY + 20;
@@ -318,23 +320,20 @@ public final class OmniIsleEditorScreen extends Screen {
         }
     }
 
-    private static void drawColorCircle(GuiGraphicsExtractor context, int centerX, int centerY, int color) {
+    private static void drawColorCircle(DrawContext context, int centerX, int centerY, int color) {
         context.fill(centerX - 2, centerY - 4, centerX + 3, centerY + 5, color);
         context.fill(centerX - 4, centerY - 2, centerX + 5, centerY + 3, color);
     }
 
-    private String shortened(Component label, int maxWidth) {
+    private String shortened(Text label, int maxWidth) {
         String value = label.getString();
-        if (font.width(value) <= maxWidth) return value;
+        if (textRenderer.getWidth(value) <= maxWidth) return value;
         String ellipsis = "…";
-        return font.plainSubstrByWidth(value, Math.max(0, maxWidth - font.width(ellipsis))) + ellipsis;
+        return textRenderer.trimToWidth(value, Math.max(0, maxWidth - textRenderer.getWidth(ellipsis))) + ellipsis;
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        double mouseX = event.x();
-        double mouseY = event.y();
-        int button = event.button();
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (!saving && button == 0 && isInsideBiomeList(mouseX, mouseY)) {
             if (mouseY < biomeListY + 20) {
                 showStructures = mouseX >= biomeListX + biomeListWidth / 2;
@@ -347,10 +346,10 @@ public final class OmniIsleEditorScreen extends Screen {
                 if (showStructures) {
                     state.toggleStructure(IslandDraft.STRUCTURE_OPTIONS.get(index));
                 } else if (!state.toggleBiome(IslandDraft.OVERWORLD_BIOMES.get(index))) {
-                    status = Component.translatable("omniisle.editor.error.one_biome");
+                    status = Text.translatable("omniisle.editor.error.one_biome");
                     return true;
                 }
-                status = Component.empty();
+                status = Text.empty();
                 invalidatePreview();
             }
             return true;
@@ -361,7 +360,7 @@ public final class OmniIsleEditorScreen extends Screen {
             applyBrush(mouseX, mouseY, button == 1 ? Tool.ERASER : tool);
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
@@ -377,22 +376,19 @@ public final class OmniIsleEditorScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
-        double mouseX = event.x();
-        double mouseY = event.y();
-        int button = event.button();
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         if (!saving && (button == 0 || button == 1) && isInsidePreview(mouseX, mouseY)) {
             applyBrush(mouseX, mouseY, button == 1 ? Tool.ERASER : tool);
             return true;
         }
-        return super.mouseDragged(event, deltaX, deltaY);
+        return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
         lastPaintX = -1;
         lastPaintZ = -1;
-        return super.mouseReleased(event);
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     private void applyBrush(double mouseX, double mouseY, Tool selectedTool) {
@@ -430,18 +426,18 @@ public final class OmniIsleEditorScreen extends Screen {
     private void commitDesign() {
         if (saving) return;
         if (!state.hasLand()) {
-            status = Component.translatable("omniisle.editor.error.empty");
+            status = Text.translatable("omniisle.editor.error.empty");
             return;
         }
-        Pair<Path, PackRepository> pair = ((CreateWorldBridge)parent).omniisle$getScannedPack(
-            parent.getUiState().getSettings().dataConfiguration());
+        Pair<Path, ResourcePackManager> pair = ((CreateWorldBridge)parent).omniisle$getScannedPack(
+            parent.getWorldCreator().getGeneratorOptionsHolder().dataConfiguration());
         if (pair == null) {
-            status = Component.translatable("omniisle.editor.error.datapack");
+            status = Text.translatable("omniisle.editor.error.datapack");
             return;
         }
         saving = true;
         doneButton.active = false;
-        status = Component.translatable("omniisle.editor.saving");
+        status = Text.translatable("omniisle.editor.saving");
         IslandDraft snapshot = state.copy();
         CompletableFuture.runAsync(() -> {
             try {
@@ -449,48 +445,47 @@ public final class OmniIsleEditorScreen extends Screen {
             } catch (Exception exception) {
                 throw new RuntimeException(exception);
             }
-        }).whenComplete((ignored, throwable) -> minecraft.execute(() -> {
+        }).whenComplete((ignored, throwable) -> client.execute(() -> {
             if (throwable != null) {
                 saving = false;
                 doneButton.active = true;
                 Throwable cause = throwable.getCause() == null ? throwable : throwable.getCause();
-                status = Component.literal(cause.getMessage() == null ? cause.toString() : cause.getMessage());
+                status = Text.literal(cause.getMessage() == null ? cause.toString() : cause.getMessage());
                 return;
             }
-            PackRepository manager = pair.getSecond();
-            manager.reload();
-            String generatedId = manager.getAvailableIds().stream()
+            ResourcePackManager manager = pair.getSecond();
+            manager.scanPacks();
+            String generatedId = manager.getIds().stream()
                 .filter(id -> id.endsWith(WorldPackBuilder.FILE_NAME)).findFirst().orElse(null);
-            if (generatedId == null || (!manager.getSelectedIds().contains(generatedId) && !manager.addPack(generatedId))) {
+            if (generatedId == null || (!manager.getEnabledIds().contains(generatedId) && !manager.enable(generatedId))) {
                 saving = false;
                 doneButton.active = true;
-                status = Component.translatable("omniisle.editor.error.datapack");
+                status = Text.translatable("omniisle.editor.error.datapack");
                 return;
             }
             EditorDraftStore.saveDraft(parent, snapshot);
-            ((CreateWorldBridge)parent).omniisle$applyPack(
-                manager, true, configuration -> ClientScreenNavigator.open(minecraft, parent));
+            ((CreateWorldBridge)parent).omniisle$applyPack(manager);
         }));
     }
 
     @Override
-    public void onClose() { ClientScreenNavigator.open(minecraft, parent); }
+    public void close() { client.setScreen(parent); }
 
     @Override
     public void removed() {
-        if (previewTexture != null && minecraft != null) {
-            minecraft.getTextureManager().release(previewId);
+        if (previewTexture != null && client != null) {
+            client.getTextureManager().destroyTexture(previewId);
             previewTexture = null;
         }
     }
 
-    private final class IslandSizeSlider extends AbstractSliderButton {
+    private final class IslandSizeSlider extends SliderWidget {
         private IslandSizeSlider(int x, int y, int width, int height) {
-            super(x, y, width, height, Component.empty(), (state.islandSize() - 2500.0) / 5500.0);
+            super(x, y, width, height, Text.empty(), (state.islandSize() - 2500.0) / 5500.0);
             updateMessage();
         }
         @Override protected void updateMessage() {
-            setMessage(Component.translatable("omniisle.editor.size", state.islandSize()));
+            setMessage(Text.translatable("omniisle.editor.size", state.islandSize()));
         }
         @Override protected void applyValue() {
             int size = 2500 + (int)Math.round(value * 55.0) * 100;
@@ -500,13 +495,13 @@ public final class OmniIsleEditorScreen extends Screen {
         }
     }
 
-    private final class BrushSizeSlider extends AbstractSliderButton {
+    private final class BrushSizeSlider extends SliderWidget {
         private BrushSizeSlider(int x, int y, int width, int height) {
-            super(x, y, width, height, Component.empty(), (brushRadius - 2.0) / 16.0);
+            super(x, y, width, height, Text.empty(), (brushRadius - 2.0) / 16.0);
             updateMessage();
         }
         @Override protected void updateMessage() {
-            setMessage(Component.translatable("omniisle.editor.brush_size", brushRadius));
+            setMessage(Text.translatable("omniisle.editor.brush_size", brushRadius));
         }
         @Override protected void applyValue() {
             brushRadius = 2 + (int)Math.round(value * 16.0);

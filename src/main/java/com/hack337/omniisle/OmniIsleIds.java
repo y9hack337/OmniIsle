@@ -1,6 +1,6 @@
 package com.hack337.omniisle;
 
-import net.minecraft.resources.Identifier;
+import net.minecraft.util.Identifier;
 
 /** Shared identity and registry helpers for every OmniIsle subsystem. */
 public final class OmniIsleIds {
@@ -13,6 +13,6 @@ public final class OmniIsleIds {
     private OmniIsleIds() {}
 
     public static Identifier id(String path) {
-        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+        return Identifier.of(MOD_ID, path);
     }
 }

@@ -1,88 +1,107 @@
 plugins {
-    id "net.fabricmc.fabric-loom" version "${loom_version}"
+    id 'fabric-loom' version "${loom_version}"
+    id 'maven-publish'
 }
 
-version = "${mod_version}+mc${minecraft_version}"
-group = "com.hack337"
+version = project.mod_version
+group = project.maven_group
 
-base {
-    archivesName = "OmniIsle-${minecraft_version}-Fabric"
-}
-
-repositories { mavenCentral() }
-
-dependencies {
-    minecraft "com.mojang:minecraft:${minecraft_version}"
-    implementation "net.fabricmc:fabric-loader:${loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
-}
-
+def targetJava = (project.findProperty("java_version") ?: "21") as int
+def targetMinecraft = project.minecraft_version.toString()
+def targetPackFormat = (project.findProperty("pack_format") ?: "61") as int
+def targetPackFormatMinor = (project.findProperty("pack_format_minor") ?: "-1") as int
+def targetHasPaleGarden = (project.findProperty("has_pale_garden") ?: "true").toBoolean()
+def targetHasTrialChambers = (project.findProperty("has_trial_chambers") ?: "true").toBoolean()
 def generatedTargetSources = layout.buildDirectory.dir("generated/sources/omniisleTarget")
 
 tasks.register("generateTargetPlatform") {
+    inputs.properties(
+        "minecraft_version": targetMinecraft,
+        "pack_format": targetPackFormat,
+        "pack_format_minor": targetPackFormatMinor,
+        "has_pale_garden": targetHasPaleGarden,
+        "has_trial_chambers": targetHasTrialChambers
+    )
     outputs.dir(generatedTargetSources)
     doLast {
         def output = generatedTargetSources.get().file(
             "com/hack337/omniisle/platform/TargetPlatform.java").asFile
         output.parentFile.mkdirs()
         output.text = """package com.hack337.omniisle.platform;
+
 public final class TargetPlatform {
-    public static final String MINECRAFT_VERSION = \"${minecraft_version}\";
-    public static final int PACK_FORMAT = ${(project.findProperty('pack_format') ?: '101') as int};
-    public static final int PACK_FORMAT_MINOR = ${(project.findProperty('pack_format_minor') ?: '0') as int};
-    public static final boolean HAS_PALE_GARDEN = true;
-    public static final boolean HAS_TRIAL_CHAMBERS = true;
+    public static final String MINECRAFT_VERSION = \"${targetMinecraft}\";
+    public static final int PACK_FORMAT = ${targetPackFormat};
+    public static final int PACK_FORMAT_MINOR = ${targetPackFormatMinor};
+    public static final boolean HAS_PALE_GARDEN = ${targetHasPaleGarden};
+    public static final boolean HAS_TRIAL_CHAMBERS = ${targetHasTrialChambers};
+
     private TargetPlatform() {}
 }
 """
     }
 }
 
-sourceSets {
-    main {
-        java.srcDirs = ["src/main/java", generatedTargetSources]
-        resources.srcDirs = ["src/main/resources"]
+sourceSets.main.java.srcDir(generatedTargetSources)
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+}
+
+processResources {
+    inputs.properties(
+        "version": project.version,
+        "minecraft_range": project.findProperty("minecraft_range") ?: "=${targetMinecraft}",
+        "loader_min": project.findProperty("loader_min") ?: project.loader_version,
+        "fabric_api_min": project.findProperty("fabric_api_min") ?: project.fabric_version.toString().split('\\+')[0],
+        "java_version": targetJava
+    )
+
+    filesMatching("fabric.mod.json") {
+        expand(
+            "version": project.version,
+            "minecraft_range": project.findProperty("minecraft_range") ?: "=${targetMinecraft}",
+            "loader_min": project.findProperty("loader_min") ?: project.loader_version,
+            "fabric_api_min": project.findProperty("fabric_api_min") ?: project.fabric_version.toString().split('\\+')[0],
+            "java_version": targetJava
+        )
+    }
+
+    if (!targetHasPaleGarden) {
+        filesMatching([
+            "data/omniisle/worldgen/world_preset/omniisle.json",
+            "data/omniisle/worldgen/noise_settings/omni_terrain.json"
+        ]) {
+            filter { line -> line
+                .replace("minecraft:pale_garden", "minecraft:dark_forest")
+                .replace("minecraft:pale_moss_block", "minecraft:grass_block")
+            }
+        }
     }
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release = 25
-    dependsOn(tasks.named("generateTargetPlatform"))
+    it.options.release = targetJava
+    it.dependsOn(tasks.named("generateTargetPlatform"))
 }
 
 tasks.matching { it.name == "sourcesJar" }.configureEach {
     dependsOn(tasks.named("generateTargetPlatform"))
 }
 
-processResources {
-    inputs.properties(
-        version: project.version,
-        minecraft_version: minecraft_version,
-        loader_version: loader_version,
-        fabric_version: fabric_version
-    )
-    filesMatching("fabric.mod.json") {
-        expand(
-            version: project.version,
-            minecraft_range: "=${minecraft_version}",
-            loader_min: loader_version,
-            fabric_api_min: fabric_version.toString().split('\\+')[0],
-            java_version: 25
-        )
-    }
-    filesMatching("omniisle.client.mixins.json") {
-        filter { line -> line.replace("JAVA_21", "JAVA_25") }
-    }
-}
-
 java {
-    sourceCompatibility = JavaVersion.VERSION_25
-    targetCompatibility = JavaVersion.VERSION_25
     withSourcesJar()
-}
-
-jar {
-    from("LICENSE") {
-        rename { "LICENSE_OmniIsle_OmniIsle" }
-    }
+    sourceCompatibility = JavaVersion.toVersion(targetJava)
+    targetCompatibility = JavaVersion.toVersion(targetJava)
 }

@@ -1,11 +1,11 @@
 package com.hack337.omniisle.mixin.client;
 
 import com.hack337.omniisle.client.OmniIsleEditorScreen;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
-import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.gui.screen.world.CreateWorldScreen;
+import net.minecraft.client.gui.screen.world.WorldCreator;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -13,41 +13,40 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-@Mixin(targets = "net.minecraft.client.gui.screens.worldselection.CreateWorldScreen$WorldTab")
+@Mixin(targets = "net.minecraft.client.gui.screen.world.CreateWorldScreen$WorldTab")
 public abstract class WorldTypeEditorMixin {
-    private static final Identifier ISLAND_PRESET = Identifier.fromNamespaceAndPath("omniisle", "omniisle");
+    private static final Identifier ISLAND_PRESET = Identifier.of("omniisle", "omniisle");
 
-    @Shadow @Final private Button customizeTypeButton;
-    @Shadow @Final private CreateWorldScreen this$0;
+    @Shadow @Final private ButtonWidget customizeButton;
+    @Shadow @Final private CreateWorldScreen field_42182;
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void omniisle$initializeButton(CreateWorldScreen screen, CallbackInfo ci) {
-        omniisle$updateButton(screen.getUiState());
+        omniisle$updateButton(screen.getWorldCreator());
     }
 
-    @Inject(method = "lambda$new$3", at = @At("TAIL"))
-    private void omniisle$enableEditor(WorldCreationUiState creator, CallbackInfo ci) {
+    @Inject(method = "method_48676", at = @At("TAIL"))
+    private void omniisle$enableEditor(WorldCreator creator, CallbackInfo ci) {
         omniisle$updateButton(creator);
     }
 
-    @Inject(method = "openPresetEditor", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "openCustomizeScreen", at = @At("HEAD"), cancellable = true)
     private void omniisle$openEditor(CallbackInfo ci) {
-        if (isIsland(this$0.getUiState())) {
-            this$0.getUiState().onChanged();
-            com.hack337.omniisle.client.ClientScreenNavigator.open(
-                net.minecraft.client.Minecraft.getInstance(), new OmniIsleEditorScreen(this$0));
+        if (isIsland(field_42182.getWorldCreator())) {
+            field_42182.getWorldCreator().update();
+            net.minecraft.client.MinecraftClient.getInstance().setScreen(new OmniIsleEditorScreen(field_42182));
             ci.cancel();
         }
     }
 
-    private void omniisle$updateButton(WorldCreationUiState creator) {
+    private void omniisle$updateButton(WorldCreator creator) {
         boolean island = isIsland(creator);
-        if (island) customizeTypeButton.active = true;
-        customizeTypeButton.setMessage(Component.translatable(island ? "omniisle.editor.open" : "selectWorld.customizeType"));
+        if (island) customizeButton.active = true;
+        customizeButton.setMessage(Text.translatable(island ? "omniisle.editor.open" : "selectWorld.customizeType"));
     }
 
-    private static boolean isIsland(WorldCreationUiState creator) {
-        return creator.getWorldType().preset().unwrapKey()
-            .map(key -> key.identifier().equals(ISLAND_PRESET)).orElse(false);
+    private static boolean isIsland(WorldCreator creator) {
+        return creator.getWorldType().preset().getKey()
+            .map(key -> key.getValue().equals(ISLAND_PRESET)).orElse(false);
     }
 }
