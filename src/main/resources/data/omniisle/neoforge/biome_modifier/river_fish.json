@@ -1,0 +1,8 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "minecraft:river",
+  "spawners": [
+    { "type": "minecraft:salmon", "weight": 24, "minCount": 2, "maxCount": 5 },
+    { "type": "minecraft:cod", "weight": 10, "minCount": 2, "maxCount": 4 }
+  ]
+}

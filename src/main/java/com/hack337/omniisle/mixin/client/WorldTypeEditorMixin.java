@@ -5,7 +5,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(targets = "net.minecraft.client.gui.screens.worldselection.CreateWorldScreen$WorldTab")
 public abstract class WorldTypeEditorMixin {
-    private static final Identifier ISLAND_PRESET = Identifier.fromNamespaceAndPath("omniisle", "omniisle");
+    private static final ResourceLocation ISLAND_PRESET = ResourceLocation.fromNamespaceAndPath("omniisle", "omniisle");
 
     @Shadow @Final private Button customizeTypeButton;
     @Shadow @Final private CreateWorldScreen this$0;
@@ -34,8 +34,7 @@ public abstract class WorldTypeEditorMixin {
     private void omniisle$openEditor(CallbackInfo ci) {
         if (isIsland(this$0.getUiState())) {
             this$0.getUiState().onChanged();
-            com.hack337.omniisle.client.ClientScreenNavigator.open(
-                net.minecraft.client.Minecraft.getInstance(), new OmniIsleEditorScreen(this$0));
+            net.minecraft.client.Minecraft.getInstance().setScreen(new OmniIsleEditorScreen(this$0));
             ci.cancel();
         }
     }
@@ -48,6 +47,6 @@ public abstract class WorldTypeEditorMixin {
 
     private static boolean isIsland(WorldCreationUiState creator) {
         return creator.getWorldType().preset().unwrapKey()
-            .map(key -> key.identifier().equals(ISLAND_PRESET)).orElse(false);
+            .map(key -> key.location().equals(ISLAND_PRESET)).orElse(false);
     }
 }

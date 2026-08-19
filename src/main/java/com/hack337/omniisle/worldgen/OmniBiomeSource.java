@@ -254,7 +254,7 @@ public final class OmniBiomeSource extends BiomeSource {
     }
 
     private static String path(Holder<Biome> entry) {
-        return entry.unwrapKey().map(key -> key.identifier().getPath()).orElse("");
+        return entry.unwrapKey().map(key -> key.location().getPath()).orElse("");
     }
 
     private static int landFamily(String path) {

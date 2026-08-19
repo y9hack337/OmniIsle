@@ -5,13 +5,12 @@ import com.hack337.omniisle.worldgen.OmniBiomeSource;
 import java.util.StringJoiner;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
@@ -20,10 +19,9 @@ import net.minecraft.world.level.levelgen.Heightmap;
 public final class OmniCommands {
     private OmniCommands() {}
 
-    public static void registerCommands() {
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-            dispatcher.register(Commands.literal("omniisle")
-                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+    public static void registerCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("omniisle")
+                .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("verify").executes(context -> {
                     ServerLevel world = context.getSource().getLevel();
                     BiomeSource source = world.getChunkSource().getGenerator().getBiomeSource();
@@ -55,7 +53,6 @@ public final class OmniCommands {
                     ), false);
                     return Command.SINGLE_SUCCESS;
                 }))
-            )
-        );
+            );
     }
 }
