@@ -20,6 +20,7 @@ dependencies {
 def generatedTargetSources = layout.buildDirectory.dir("generated/sources/omniisleTarget")
 
 tasks.register("generateTargetPlatform") {
+    inputs.properties(minecraft_version: minecraft_version, pack_format: pack_format, pack_format_minor: pack_format_minor)
     outputs.dir(generatedTargetSources)
     doLast {
         def output = generatedTargetSources.get().file(
@@ -28,8 +29,8 @@ tasks.register("generateTargetPlatform") {
         output.text = """package com.hack337.omniisle.platform;
 public final class TargetPlatform {
     public static final String MINECRAFT_VERSION = \"${minecraft_version}\";
-    public static final int PACK_FORMAT = ${(project.findProperty('pack_format') ?: '101') as int};
-    public static final int PACK_FORMAT_MINOR = ${(project.findProperty('pack_format_minor') ?: '0') as int};
+    public static final int PACK_FORMAT = ${(project.findProperty('pack_format') ?: '107') as int};
+    public static final int PACK_FORMAT_MINOR = ${(project.findProperty('pack_format_minor') ?: '1') as int};
     public static final boolean HAS_PALE_GARDEN = true;
     public static final boolean HAS_TRIAL_CHAMBERS = true;
     private TargetPlatform() {}
@@ -79,10 +80,4 @@ java {
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
     withSourcesJar()
-}
-
-jar {
-    from("LICENSE") {
-        rename { "LICENSE_OmniIsle_OmniIsle" }
-    }
 }

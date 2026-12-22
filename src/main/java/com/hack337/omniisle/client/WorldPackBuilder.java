@@ -36,7 +36,7 @@ public final class WorldPackBuilder {
         structure("villages", "minecraft:village_plains", "village_plains", BiomePreview.Type.PLAINS),
         structure("pillager_outposts", "minecraft:pillager_outpost", "pillager_outpost", BiomePreview.Type.PLAINS),
         structure("woodland_mansions", "minecraft:mansion", "woodland_mansion", BiomePreview.Type.DARK_FOREST),
-        structure("desert_pyramids", "minecraft:desert_pyramid", "desert_pyramid", BiomePreview.Type.BADLANDS),
+        structure("desert_pyramids", "minecraft:desert_pyramid", "desert_pyramid", BiomePreview.Type.DESERT),
         structure("igloos", "minecraft:igloo", "igloo", BiomePreview.Type.SNOWY_PLAINS),
         structure("jungle_temples", "minecraft:jungle_pyramid", "jungle_temple", BiomePreview.Type.JUNGLE),
         structure("swamp_huts", "minecraft:swamp_hut", "swamp_hut", BiomePreview.Type.SWAMP),
@@ -55,6 +55,13 @@ public final class WorldPackBuilder {
 
     private WorldPackBuilder() {}
 
+    static IslandMask terrainMask(IslandDraft state) {
+        double halfSpan = state.worldSpan() * 0.5;
+        return new IslandMask(IslandDraft.RESOLUTION, IslandDraft.RESOLUTION,
+            -halfSpan, halfSpan, -halfSpan, halfSpan,
+            COAST_TRANSITION_WIDTH, OCEAN_TRANSITION_WIDTH, state.packedMask());
+    }
+
     public static void export(Path dataPackDirectory, IslandDraft source) throws IOException {
         IslandDraft state = source.copy();
         if (!state.hasLand()) throw new IOException("The island contains no land");
@@ -62,9 +69,7 @@ public final class WorldPackBuilder {
         Path target = dataPackDirectory.resolve(FILE_NAME);
         Path temporary = dataPackDirectory.resolve(FILE_NAME + ".tmp");
         double halfSpan = state.worldSpan() * 0.5;
-        IslandMask mask = new IslandMask(IslandDraft.RESOLUTION, IslandDraft.RESOLUTION,
-            -halfSpan, halfSpan, -halfSpan, halfSpan,
-            COAST_TRANSITION_WIDTH, OCEAN_TRANSITION_WIDTH, state.packedMask());
+        IslandMask mask = terrainMask(state);
 
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(temporary), StandardCharsets.UTF_8)) {
             putEntry(zip, "pack.mcmeta", packMetadata());
@@ -123,6 +128,26 @@ public final class WorldPackBuilder {
                 JsonObject biomeSource = root.getAsJsonObject("dimensions").getAsJsonObject("minecraft:overworld")
                     .getAsJsonObject("generator").getAsJsonObject("biome_source");
                 biomeSource.addProperty("biome_seed", state.biomeSeed());
+                biomeSource.addProperty("distribution", state.distribution().id);
+                biomeSource.addProperty("island_half_span", state.worldSpan() * 0.5);
+                JsonObject weights = new JsonObject();
+                state.landWeightsById().forEach(weights::addProperty);
+                biomeSource.add("land_weights", weights);
+                JsonArray cells = new JsonArray();
+                state.layout().cells().forEach(cells::add);
+                biomeSource.add("biome_cells", cells);
+                List<BiomePreview.Type> palette = new ArrayList<>();
+                String paint = state.packedBiomes(palette);
+                if (!paint.isEmpty()) {
+                    JsonArray paths = new JsonArray();
+                    palette.forEach(type -> paths.add(type.id));
+                    biomeSource.add("paint_palette", paths);
+                    biomeSource.addProperty("biome_paint", paint);
+                }
+                // An absent enabled list means "use the whole palette" in older presets.
+                if (state.enabledBiomes(BiomePreview.Category.RIVER).isEmpty()) {
+                    biomeSource.add("river_biomes", new JsonArray());
+                }
                 addEnabledBiomes(biomeSource, "enabled_land_biomes", state, BiomePreview.Category.LAND);
                 addEnabledBiomes(biomeSource, "enabled_shore_biomes", state, BiomePreview.Category.SHORE);
                 addEnabledBiomes(biomeSource, "enabled_ocean_biomes", state, BiomePreview.Category.OCEAN);
@@ -151,8 +176,7 @@ public final class WorldPackBuilder {
                 int x = cx * 16 + 8;
                 int z = cz * 16 + 8;
                 double continentalness = mask.sampleTerrainValue(x, z);
-                BiomePreview.Type biome = state.selectBiome(
-                    BiomePreview.surface(continentalness, x, z, state.biomeSeed()), x, z);
+                BiomePreview.Type biome = state.surfaceBiome(continentalness, x, z);
                 samples[(cz - minChunk) * width + cx - minChunk] =
                     new Sample(continentalness, biome, BiomePreview.isDeepDark(x, z, state.biomeSeed()));
             }
@@ -163,7 +187,14 @@ public final class WorldPackBuilder {
             StructureDefinition definition = STRUCTURES.get(structureIndex);
             if (!TargetPlatform.HAS_TRIAL_CHAMBERS && definition.setName.equals("trial_chambers")) continue;
             boolean enabled = state.isStructureEnabled(IslandDraft.StructureOption.values()[structureIndex]);
-            Point point = enabled ? locateStructure(definition, state, samples, minChunk, maxChunk, width, used) : new Point(0, 0);
+            Point point = enabled ? locateStructure(definition, state, samples, minChunk, maxChunk, width, used, 64, true)
+                : new Point(0, 0);
+            // Paint can replace an entire category. Skip just the impossible placement,
+            // keeping the remaining structure sets and the island export usable.
+            if (point == null) {
+                enabled = false;
+                point = new Point(0, 0);
+            }
             if (enabled) used.add(point);
             String json = "{\n  \"structures\": [{\n    \"structure\": \"" + definition.structure +
                 "\",\n    \"weight\": 1\n  }],\n  \"placement\": {\n    \"type\": \"omniisle:fixed\",\n" +
@@ -178,8 +209,14 @@ public final class WorldPackBuilder {
         }
     }
 
+    /**
+     * Best chunk for a structure. When none fits, the rules relax step by step: any enabled biome of
+     * the category, then closer neighbours, then deep dark for mineshafts and trial chambers. A small
+     * island would otherwise run out of room.
+     */
     private static Point locateStructure(StructureDefinition definition, IslandDraft state, Sample[] samples,
-                                     int minChunk, int maxChunk, int width, List<Point> used) throws IOException {
+                                     int minChunk, int maxChunk, int width, List<Point> used,
+                                     int spacing, boolean avoidDeepDark) {
         Set<BiomePreview.Type> accepted = EnumSet.noneOf(BiomePreview.Type.class);
         definition.biomes.forEach(type -> accepted.addAll(state.compatibleChoices(type)));
         Point best = null;
@@ -189,12 +226,13 @@ public final class WorldPackBuilder {
                 Sample sample = samples[(cz - minChunk) * width + cx - minChunk];
                 if (!accepted.contains(sample.biome)) continue;
                 if (definition.deepDark && !sample.deepDark) continue;
-                if ((definition.setName.equals("trial_chambers") || definition.setName.equals("mineshafts")) && sample.deepDark) continue;
+                if (avoidDeepDark && sample.deepDark
+                    && (definition.setName.equals("trial_chambers") || definition.setName.equals("mineshafts"))) continue;
                 boolean tooClose = false;
                 for (Point other : used) {
                     int dx = cx - other.chunkX;
                     int dz = cz - other.chunkZ;
-                    if (dx * dx + dz * dz < 64) { tooClose = true; break; }
+                    if (dx * dx + dz * dz < spacing) { tooClose = true; break; }
                 }
                 if (tooClose) continue;
                 boolean oceanOrShore = sample.biome.name().contains("OCEAN") || sample.biome == BiomePreview.Type.BEACH;
@@ -207,9 +245,16 @@ public final class WorldPackBuilder {
             Set<BiomePreview.Type> fallback = fallbackBiomes(definition.biomes, state);
             if (!fallback.equals(accepted) || definition.deepDark) {
                 return locateStructure(new StructureDefinition(definition.setName, definition.structure,
-                    definition.biomeTag, fallback, false), state, samples, minChunk, maxChunk, width, used);
+                    definition.biomeTag, fallback, false), state, samples, minChunk, maxChunk, width, used,
+                    spacing, avoidDeepDark);
             }
-            throw new IOException("No suitable biome for " + definition.setName);
+            if (spacing > 0) {
+                return locateStructure(definition, state, samples, minChunk, maxChunk, width, used, spacing / 4, avoidDeepDark);
+            }
+            if (avoidDeepDark) {
+                return locateStructure(definition, state, samples, minChunk, maxChunk, width, used, 0, false);
+            }
+            return null;
         }
         return best;
     }
