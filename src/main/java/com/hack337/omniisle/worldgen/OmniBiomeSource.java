@@ -4,7 +4,9 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.hack337.omniisle.OmniIsleIds;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
@@ -25,6 +27,15 @@ public final class OmniBiomeSource extends BiomeSource {
     private static final double INLAND_START = 0.02;
     private static final int SANDY_BEACH_MAX_Y = 70;
     private static final int ROCKY_COAST_MAX_Y = 86;
+    /** Base height from which the terrain counts as a mountain top and takes a peak biome. */
+    private static final int PEAK_MIN_Y = 145;
+    /** Only the most eroded, hill-backed coast is rocky; the height check keeps flat shelves sandy. */
+    private static final double STONY_SHORE_EROSION = -0.7;
+    private static final int STONY_SHORE_MIN_Y = 66;
+    /** Shallower than this below sea level 63 is still beach; deeper shelf is ocean. */
+    private static final int SHORE_MIN_Y = 59;
+    /** The depth density falls by one unit every 128 blocks, so y + depth * 128 is the base height. */
+    private static final double DEPTH_BLOCKS_PER_UNIT = 128.0;
 
     public static final MapCodec<OmniBiomeSource> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
         Biome.REGISTRY_CODEC.listOf().fieldOf("land_biomes").forGetter(s -> s.landBiomes),
@@ -38,8 +49,28 @@ public final class OmniBiomeSource extends BiomeSource {
         Biome.REGISTRY_CODEC.listOf().fieldOf("cave_biomes").forGetter(s -> s.caveBiomes),
         Biome.REGISTRY_CODEC.listOf().optionalFieldOf("enabled_cave_biomes", List.of()).forGetter(s -> s.enabledCaveBiomes),
         Codec.intRange(384, 2048).optionalFieldOf("climate_scale", 720).forGetter(s -> s.climateScale),
-        Codec.LONG.optionalFieldOf("biome_seed", 0L).forGetter(s -> s.biomeSeed)
+        Codec.LONG.optionalFieldOf("biome_seed", 0L).forGetter(s -> s.biomeSeed),
+        LayoutSettings.CODEC.forGetter(s -> s.settings)
     ).apply(instance, OmniBiomeSource::new));
+
+    /**
+     * Settings of the 0.5.1 layout. They are read from the same JSON object as every other field;
+     * a group of their own keeps the codec within its 16-field limit.
+     */
+    public record LayoutSettings(String distribution, Map<String, Double> landWeights, List<Double> climateBias,
+                                 double islandHalfSpan, List<Integer> biomeCells,
+                                 List<String> paintPalette, String biomePaint) {
+        public static final MapCodec<LayoutSettings> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+            Codec.STRING.optionalFieldOf("distribution", BiomeLayout.Mode.LEGACY.id).forGetter(LayoutSettings::distribution),
+            Codec.unboundedMap(Codec.STRING, Codec.DOUBLE).optionalFieldOf("land_weights", Map.of()).forGetter(LayoutSettings::landWeights),
+            // Written by 0.5.1 betas only; no longer used, kept so those presets still load.
+            Codec.DOUBLE.listOf().optionalFieldOf("climate_bias", List.of()).forGetter(LayoutSettings::climateBias),
+            Codec.DOUBLE.optionalFieldOf("island_half_span", BiomeLayout.DEFAULT_HALF_SPAN).forGetter(LayoutSettings::islandHalfSpan),
+            Codec.INT.listOf().optionalFieldOf("biome_cells", List.of()).forGetter(LayoutSettings::biomeCells),
+            Codec.STRING.listOf().optionalFieldOf("paint_palette", List.of()).forGetter(LayoutSettings::paintPalette),
+            Codec.STRING.optionalFieldOf("biome_paint", "").forGetter(LayoutSettings::biomePaint)
+        ).apply(instance, LayoutSettings::new));
+    }
 
     private final List<RegistryEntry<Biome>> landBiomes;
     private final List<RegistryEntry<Biome>> enabledLandBiomes;
@@ -53,6 +84,12 @@ public final class OmniBiomeSource extends BiomeSource {
     private final List<RegistryEntry<Biome>> enabledCaveBiomes;
     private final int climateScale;
     private final long biomeSeed;
+    private final LayoutSettings settings;
+    /** Null for worlds created before 0.5.1, which keep the legacy thresholds. */
+    private final BiomeLayout layout;
+    private final String[] paint;
+    private final Map<String, RegistryEntry<Biome>> surfaceByPath = new HashMap<>();
+    private final Map<String, RegistryEntry<Biome>> enabledLandByPath = new HashMap<>();
 
     public OmniBiomeSource(List<RegistryEntry<Biome>> landBiomes,
                              List<RegistryEntry<Biome>> enabledLandBiomes,
@@ -65,7 +102,8 @@ public final class OmniBiomeSource extends BiomeSource {
                              List<RegistryEntry<Biome>> caveBiomes,
                              List<RegistryEntry<Biome>> enabledCaveBiomes,
                              int climateScale,
-                             long biomeSeed) {
+                             long biomeSeed,
+                             LayoutSettings settings) {
         if (landBiomes.size() < 18 || shoreBiomes.size() < 3 || oceanBiomes.size() < 6
             || (!riverBiomes.isEmpty() && riverBiomes.size() < 2) || caveBiomes.size() < 3) {
             throw new IllegalArgumentException("OmniIsle biome palette is incomplete");
@@ -82,6 +120,18 @@ public final class OmniBiomeSource extends BiomeSource {
         this.enabledCaveBiomes = enabledCaveBiomes.isEmpty() ? this.caveBiomes : List.copyOf(enabledCaveBiomes);
         this.climateScale = climateScale;
         this.biomeSeed = biomeSeed;
+        this.settings = settings;
+        this.paint = BiomePaint.decode(settings.biomePaint(), settings.paintPalette());
+        if (paint.length != 0) {
+            Stream.of(this.enabledLandBiomes, this.enabledShoreBiomes, this.enabledOceanBiomes, this.enabledRiverBiomes)
+                .flatMap(List::stream).forEach(entry -> surfaceByPath.putIfAbsent(path(entry), entry));
+        }
+        BiomeLayout.Mode mode = BiomeLayout.Mode.byId(settings.distribution());
+        List<String> landPaths = this.enabledLandBiomes.stream().map(OmniBiomeSource::path).toList();
+        this.enabledLandBiomes.forEach(entry -> enabledLandByPath.putIfAbsent(path(entry), entry));
+        this.layout = mode == BiomeLayout.Mode.LEGACY ? null
+            : new BiomeLayout(mode, biomeSeed, climateScale, settings.islandHalfSpan(), landPaths,
+                settings.landWeights(), settings.biomeCells());
     }
 
     @Override
@@ -103,6 +153,14 @@ public final class OmniBiomeSource extends BiomeSource {
         int x = biomeX << 2;
         int y = biomeY << 2;
         int z = biomeZ << 2;
+        if (y >= 0 && paint.length != 0) {
+            int pixel = BiomePaint.index(x, z, settings.islandHalfSpan() * 2.0);
+            if (pixel >= 0 && paint[pixel] != null) {
+                RegistryEntry<Biome> manual = surfaceByPath.get(paint[pixel]);
+                if (manual != null) return manual;
+            }
+        }
+        if (layout != null) return layoutBiome(point, continentalness, x, y, z);
         Climate climate = climateAt(x, z, climateScale, biomeSeed);
 
         if (continentalness < OCEAN_START) return oceanBiome(climate, continentalness);
@@ -121,6 +179,75 @@ public final class OmniBiomeSource extends BiomeSource {
         // selecting terrain height. Keep Y >= 0 surface-stable; caves remain below zero.
         if (y < 0 && shouldUseCaveBiome(x, y, z, point)) return caveBiome(climate, x, y, z);
         return landBiome(climate, continentalness, x, z);
+    }
+
+    private RegistryEntry<Biome> layoutBiome(MultiNoiseUtil.NoiseValuePoint point, double continentalness,
+                                             int x, int y, int z) {
+        if (continentalness < OCEAN_START) return layoutOcean(continentalness, x, z);
+        // Underground stays cave or inland biome even below the coast, so shore biomes never
+        // reach down through the whole world.
+        if (y < 0 && shouldUseCaveBiome(x, y, z, point)) {
+            BiomeLayout.Climate c = layout.climate(x, z);
+            return caveBiome(new Climate(c.temperature(), c.humidity(), c.mountains(), c.warpX(), c.warpZ()), x, y, z);
+        }
+        if (y < 0) return layoutLand(x, z);
+        // Coast and peaks are decided once per column from the terrain's base height (depth is zero
+        // there), never from this sample's own Y: a column that turned from beach into forest halfway
+        // up grew trees on sand, and the shelf under the sea would otherwise be a beach too.
+        double surfaceY = y + MultiNoiseUtil.toFloat(point.depth()) * DEPTH_BLOCKS_PER_UNIT;
+        double erosion = MultiNoiseUtil.toFloat(point.erosionNoise());
+        if (continentalness < INLAND_START) {
+            if (surfaceY < SHORE_MIN_Y) return layoutOcean(continentalness, x, z);
+            if (surfaceY > SANDY_BEACH_MAX_Y) return layoutSurface(x, z, surfaceY);
+            // As in vanilla, stone only where low erosion makes the coast climb into hills.
+            if (erosion < STONY_SHORE_EROSION && surfaceY > STONY_SHORE_MIN_Y) {
+                RegistryEntry<Biome> stony = enabledByPath(enabledShoreBiomes, "stony_shore");
+                if (stony != null) return stony;
+            }
+            return selectEnabled(enabledShoreBiomes, shoreBiomes, layout.shorePath(x, z));
+        }
+        double weirdness = MultiNoiseUtil.toFloat(point.weirdnessNoise());
+        if (!riverBiomes.isEmpty() && BiomeLayout.riverChannel(surfaceY, erosion, weirdness)) {
+            return selectEnabled(enabledRiverBiomes, riverBiomes, layout.frozenAt(x, z) ? "frozen_river" : "river");
+        }
+        return layoutSurface(x, z, surfaceY);
+    }
+
+    /** Land biome of the column, or a peak or cherry grove where the terrain itself is high. */
+    private RegistryEntry<Biome> layoutSurface(int x, int z, double surfaceY) {
+        if (surfaceY >= PEAK_MIN_Y) {
+            String land = layout.landPath(x, z);
+            boolean cold = BiomeLayout.isSnowy(land) || BiomeLayout.idealTemperature(land) < 0.35;
+            String[] order = cold ? new String[] {"jagged_peaks", "frozen_peaks", "stony_peaks"}
+                : new String[] {"stony_peaks", "jagged_peaks", "frozen_peaks"};
+            for (String path : order) {
+                RegistryEntry<Biome> peak = enabledLandByPath.get(path);
+                if (peak != null) return peak;
+            }
+        }
+        RegistryEntry<Biome> cherry = enabledLandByPath.get("cherry_grove");
+        if (cherry != null && layout.cherryHill(x, z, surfaceY)) {
+            String land = layout.landPath(x, z);
+            double temperature = BiomeLayout.idealTemperature(land);
+            // Temperate hills only, never on snow, in deserts, jungles or swamps.
+            if (temperature >= 0.40 && temperature <= 0.60 && !BiomeLayout.isSnowy(land)
+                && !land.equals("mushroom_fields") && !land.equals("swamp")) return cherry;
+        }
+        return layoutLand(x, z);
+    }
+
+    private static RegistryEntry<Biome> enabledByPath(List<RegistryEntry<Biome>> enabled, String path) {
+        for (RegistryEntry<Biome> entry : enabled) if (path(entry).equals(path)) return entry;
+        return null;
+    }
+
+    private RegistryEntry<Biome> layoutOcean(double continentalness, int x, int z) {
+        return oceanBiome(new Climate(layout.oceanTemperature(x, z, continentalness), 0.5, 0.5, 0.0, 0.0), continentalness);
+    }
+
+    private RegistryEntry<Biome> layoutLand(int x, int z) {
+        RegistryEntry<Biome> entry = enabledLandByPath.get(layout.landPath(x, z));
+        return entry != null ? entry : enabledLandBiomes.get(0);
     }
 
     private static boolean isRiverValley(double continentalness, double erosion, double weirdness) {
@@ -229,17 +356,7 @@ public final class OmniBiomeSource extends BiomeSource {
     private RegistryEntry<Biome> selectEnabled(List<RegistryEntry<Biome>> enabled,
                                                 List<RegistryEntry<Biome>> fallback,
                                                 String preferredPath) {
-        String[] priorities = switch (preferredPath) {
-            case "deep_frozen_ocean" -> new String[] {"deep_frozen_ocean", "frozen_ocean", "deep_cold_ocean", "cold_ocean"};
-            case "deep_cold_ocean" -> new String[] {"deep_cold_ocean", "cold_ocean", "deep_ocean", "ocean"};
-            case "deep_lukewarm_ocean" -> new String[] {"deep_lukewarm_ocean", "lukewarm_ocean", "deep_ocean", "ocean"};
-            case "frozen_ocean" -> new String[] {"frozen_ocean", "deep_frozen_ocean", "cold_ocean", "deep_cold_ocean"};
-            case "cold_ocean" -> new String[] {"cold_ocean", "deep_cold_ocean", "ocean", "deep_ocean"};
-            case "lukewarm_ocean" -> new String[] {"lukewarm_ocean", "deep_lukewarm_ocean", "warm_ocean", "ocean"};
-            case "deep_ocean" -> new String[] {"deep_ocean", "ocean", "deep_cold_ocean", "deep_lukewarm_ocean"};
-            default -> new String[] {preferredPath};
-        };
-        for (String candidate : priorities) {
+        for (String candidate : BiomeLayout.fallbacks(preferredPath)) {
             for (RegistryEntry<Biome> entry : enabled) {
                 if (path(entry).equals(candidate)) return entry;
             }
