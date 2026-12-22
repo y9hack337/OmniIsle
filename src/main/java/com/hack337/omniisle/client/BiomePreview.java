@@ -1,8 +1,11 @@
 package com.hack337.omniisle.client;
 
+import com.hack337.omniisle.worldgen.BiomeLayout;
+
 /** Fast client-side counterpart of OmniBiomeSource, used only for the editor preview. */
 public final class BiomePreview {
-    private static final double OCEAN_START = -0.30;
+    /** Roughly where the terrain rises above the water; the server decides this from real height. */
+    private static final double SHORE_START = -0.16;
     private static final double INLAND_START = 0.02;
 
     public enum Category { LAND, SHORE, OCEAN, RIVER, CAVE }
@@ -85,68 +88,29 @@ public final class BiomePreview {
 
     private BiomePreview() {}
 
-    public static Type surface(double continentalness, double x, double z, long seed) {
-        Climate c = climateAt(x, z, 720.0, seed);
-        if (continentalness < OCEAN_START) return ocean(c, continentalness);
-        if (continentalness < INLAND_START) {
-            if (c.temperature < 0.24) return Type.SNOWY_BEACH;
-            return c.mountains > 0.67 ? Type.STONY_SHORE : Type.BEACH;
-        }
-        double mushroomX = x + 560.0 + c.warpX * 0.35;
-        double mushroomZ = z - 320.0 + c.warpZ * 0.35;
-        if (mushroomX * mushroomX + mushroomZ * mushroomZ < 190.0 * 190.0) return Type.MUSHROOM_FIELDS;
-        if (continentalness > 0.18 && c.mountains > 0.68) {
-            if (c.temperature < 0.30) return Type.JAGGED_PEAKS;
-            if (c.temperature > 0.68) return Type.STONY_PEAKS;
-            return c.humidity > 0.45 ? Type.CHERRY_GROVE : Type.MEADOW;
-        }
-        if (c.temperature < 0.26) return c.humidity < 0.58 ? Type.SNOWY_PLAINS : Type.TAIGA;
-        if (c.temperature < 0.43) {
-            if (c.humidity < 0.48) return Type.MEADOW;
-            return c.humidity < 0.72 ? Type.BIRCH_FOREST : Type.TAIGA;
-        }
-        if (c.temperature < 0.68) {
-            if (c.humidity < 0.46) return Type.PLAINS;
-            if (c.humidity < 0.53) return Type.FOREST;
-            if (c.humidity < 0.58) return Type.PALE_GARDEN;
-            if (c.humidity < 0.62) return Type.DARK_FOREST;
-            return Type.SWAMP;
-        }
-        if (c.temperature < 0.80) {
-            if (c.humidity < 0.25) return Type.BADLANDS;
-            if (c.humidity < 0.48) return Type.SAVANNA;
-            if (c.humidity < 0.58 || continentalness >= 0.32) return Type.JUNGLE;
-            return Type.MANGROVE_SWAMP;
-        }
-        if (c.humidity < 0.40) return Type.DESERT;
-        if (c.humidity < 0.58) return Type.BADLANDS;
-        if (c.humidity < 0.72) return Type.SAVANNA;
-        return continentalness < 0.32 ? Type.MANGROVE_SWAMP : Type.JUNGLE;
+    public static Type byId(String id) {
+        for (Type type : Type.values()) if (type.id.equals(id)) return type;
+        return Type.PLAINS;
+    }
+
+    /** Preferred biome at a point; non-land results still go through the enabled-biome fallback. */
+    public static Type surface(BiomeLayout layout, double continentalness, double x, double z) {
+        if (continentalness < SHORE_START) return ocean(layout.oceanTemperature(x, z, continentalness), continentalness);
+        if (continentalness < INLAND_START) return byId(layout.shorePath(x, z));
+        return byId(layout.landPath(x, z));
     }
 
     public static boolean isDeepDark(double x, double z, long seed) {
         return fbm(x / 520.0, z / 520.0, saltedSeed(seed, 977)) > 0.02;
     }
 
-    private static Type ocean(Climate c, double continentalness) {
+    private static Type ocean(double temperature, double continentalness) {
         boolean deep = continentalness < -0.58;
-        if (c.temperature < 0.16) return deep ? Type.DEEP_FROZEN_OCEAN : Type.FROZEN_OCEAN;
-        if (c.temperature < 0.32) return deep ? Type.DEEP_COLD_OCEAN : Type.COLD_OCEAN;
-        if (c.temperature > 0.82) return Type.WARM_OCEAN;
-        if (c.temperature > 0.66) return deep ? Type.DEEP_LUKEWARM_OCEAN : Type.LUKEWARM_OCEAN;
+        if (temperature < 0.16) return deep ? Type.DEEP_FROZEN_OCEAN : Type.FROZEN_OCEAN;
+        if (temperature < 0.32) return deep ? Type.DEEP_COLD_OCEAN : Type.COLD_OCEAN;
+        if (temperature > 0.82) return Type.WARM_OCEAN;
+        if (temperature > 0.66) return deep ? Type.DEEP_LUKEWARM_OCEAN : Type.LUKEWARM_OCEAN;
         return deep ? Type.DEEP_OCEAN : Type.OCEAN;
-    }
-
-    private static Climate climateAt(double x, double z, double scale, long seed) {
-        double warpX = fbm(x / scale, z / scale, saltedSeed(seed, 101)) * scale * 0.34;
-        double warpZ = fbm(x / scale, z / scale, saltedSeed(seed, 211)) * scale * 0.34;
-        double wx = x + warpX;
-        double wz = z + warpZ;
-        double temperature = clamp01(0.50 + wz / 3200.0 + fbm(wx / (scale * 1.35), wz / (scale * 1.35), saltedSeed(seed, 307)) * 0.17);
-        double humidity = clamp01(0.50 + fbm(wx / scale, wz / scale, saltedSeed(seed, 401)) * 0.46);
-        double ridge = 1.0 - Math.abs(fbm(wx / (scale * 0.82), wz / (scale * 0.82), saltedSeed(seed, 503)));
-        double mountains = 0.60 * ridge + 0.40 * clamp01(fbm(wx / (scale * 1.7), wz / (scale * 1.7), saltedSeed(seed, 601)) * 0.5 + 0.5);
-        return new Climate(temperature, humidity, mountains, warpX, warpZ);
     }
 
     private static int saltedSeed(long seed, int salt) {
@@ -187,6 +151,4 @@ public final class BiomePreview {
 
     private static double smooth(double v) { return v * v * (3.0 - 2.0 * v); }
     private static double lerp(double a, double b, double t) { return a + (b - a) * t; }
-    private static double clamp01(double v) { return Math.max(0.0, Math.min(1.0, v)); }
-    private record Climate(double temperature, double humidity, double mountains, double warpX, double warpZ) {}
 }
