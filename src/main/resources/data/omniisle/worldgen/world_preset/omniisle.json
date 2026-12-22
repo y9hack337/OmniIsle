@@ -8,6 +8,7 @@
           "type": "omniisle:island_biomes",
           "climate_scale": 720,
           "biome_seed": 0,
+          "distribution": "climate",
           "land_biomes": [
             "minecraft:snowy_plains",
             "minecraft:taiga",
