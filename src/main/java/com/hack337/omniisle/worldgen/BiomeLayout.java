@@ -864,7 +864,7 @@ public final class BiomeLayout {
     public static int landFamily(String path) {
         return switch (path) {
             case "snowy_plains", "ice_spikes" -> 0;
-            case "taiga", "snowy_taiga", "old_growth_pine_taiga", "old_growth_spruce_taiga" -> 1;
+            case "taiga", "dappled_forest", "snowy_taiga", "old_growth_pine_taiga", "old_growth_spruce_taiga" -> 1;
             case "birch_forest", "old_growth_birch_forest" -> 2;
             case "forest", "flower_forest", "windswept_forest" -> 3;
             case "plains", "sunflower_plains" -> 4;

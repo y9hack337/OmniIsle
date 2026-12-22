@@ -12,6 +12,7 @@
           "land_biomes": [
             "minecraft:snowy_plains",
             "minecraft:taiga",
+            "minecraft:dappled_forest",
             "minecraft:birch_forest",
             "minecraft:forest",
             "minecraft:plains",

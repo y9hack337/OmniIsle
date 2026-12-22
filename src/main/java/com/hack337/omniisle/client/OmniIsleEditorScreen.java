@@ -266,10 +266,10 @@ public final class OmniIsleEditorScreen extends Screen {
     @Override
     public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
         if (saving) return true;
-        int key = event.key(), modifiers = event.modifiers();
-        if ((modifiers & org.lwjgl.glfw.GLFW.GLFW_MOD_CONTROL) != 0
-                && (key == org.lwjgl.glfw.GLFW.GLFW_KEY_Z || key == org.lwjgl.glfw.GLFW.GLFW_KEY_Y)) {
-            history(key == org.lwjgl.glfw.GLFW.GLFW_KEY_Y || (modifiers & org.lwjgl.glfw.GLFW.GLFW_MOD_SHIFT) != 0);
+        int key = event.key();
+        if (event.hasControlDown()
+                && (key == com.mojang.blaze3d.platform.InputConstants.KEY_Z || key == com.mojang.blaze3d.platform.InputConstants.KEY_Y)) {
+            history(key == com.mojang.blaze3d.platform.InputConstants.KEY_Y || event.hasShiftDown());
             return true;
         }
         return super.keyPressed(event);

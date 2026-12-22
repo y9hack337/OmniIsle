@@ -145,7 +145,11 @@ public final class OmniBiomeSource extends BiomeSource {
     }
 
     @Override
-    public Holder<Biome> getNoiseBiome(int biomeX, int biomeY, int biomeZ, net.minecraft.world.level.biome.Climate.Sampler sampler) {
+    public net.minecraft.world.level.biome.BiomeResolver createResolver(net.minecraft.world.level.biome.Climate.Sampler sampler) {
+        return (x, y, z) -> getNoiseBiome(x, y, z, sampler);
+    }
+
+    private Holder<Biome> getNoiseBiome(int biomeX, int biomeY, int biomeZ, net.minecraft.world.level.biome.Climate.Sampler sampler) {
         net.minecraft.world.level.biome.Climate.TargetPoint point = sampler.sample(biomeX, biomeY, biomeZ);
         double continentalness = net.minecraft.world.level.biome.Climate.unquantizeCoord(point.continentalness());
         int x = biomeX << 2;
@@ -377,7 +381,7 @@ public final class OmniBiomeSource extends BiomeSource {
     private static int landFamily(String path) {
         return switch (path) {
             case "snowy_plains", "ice_spikes" -> 0;
-            case "taiga", "snowy_taiga", "old_growth_pine_taiga", "old_growth_spruce_taiga" -> 1;
+            case "taiga", "dappled_forest", "snowy_taiga", "old_growth_pine_taiga", "old_growth_spruce_taiga" -> 1;
             case "birch_forest", "old_growth_birch_forest" -> 2;
             case "forest", "flower_forest", "windswept_forest" -> 3;
             case "plains", "sunflower_plains" -> 4;

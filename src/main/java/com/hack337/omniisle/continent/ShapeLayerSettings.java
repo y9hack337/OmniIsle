@@ -1,7 +1,6 @@
 package com.hack337.omniisle.continent;
 
-import it.unimi.dsi.fastutil.doubles.DoubleArrayList;
-import it.unimi.dsi.fastutil.doubles.DoubleList;
+import net.minecraft.world.level.levelgen.synth.NoiseStack;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.synth.PerlinNoise;
@@ -33,20 +32,26 @@ public class ShapeLayerSettings {
     }
 
     public static class Noise {
-        private final PerlinNoise sampler;
+        private final NoiseStack sampler;
         private final double scale;
 
         public Noise(IslandShapeConfig.Entry.Noise noise) {
-            this.sampler = PerlinNoise.create(
-                new LegacyRandomSource(noise.getSeed()),
-                noise.first_octave,
-                (DoubleList)(noise.amplitudes instanceof DoubleList l ? l : new DoubleArrayList(noise.amplitudes))
-            );
-            this.scale = noise.scale / this.sampler.maxBrokenValue(-1.0);
+            var layers = NoiseStack.builder();
+            var random = new LegacyRandomSource(noise.getSeed()).forkPositional();
+            double norm = 0;
+            for (int i = 0; i < noise.amplitudes.size(); i++) {
+                int octave = noise.first_octave + i;
+                float weight = Math.scalb(noise.amplitudes.get(i).floatValue(), -i);
+                if (weight == 0) continue;
+                layers.add(new PerlinNoise(random.fromHashOf("octave_" + octave)), Math.scalb(1.0, octave), weight);
+                norm += Math.abs(weight);
+            }
+            this.sampler = layers.build();
+            this.scale = norm > 0 ? noise.scale / norm : 0;
         }
 
         public double sample(double x, double z) {
-            return this.sampler.getValue(x, 1.95, z) * this.scale;
+            return this.sampler.get(x, 1.95, z) * this.scale;
         }
     }
 }
