@@ -114,8 +114,8 @@ public final class WorldPackBuilder {
         argument.addProperty("type", "omniisle:island_continents");
         argument.add("config", config);
         JsonObject root = new JsonObject();
-        root.addProperty("type", "minecraft:flat_cache");
-        root.add("argument", argument);
+        root.addProperty("type", "minecraft:cache");
+        root.add("input", argument);
         return GSON.toJson(root) + "\n";
     }
 

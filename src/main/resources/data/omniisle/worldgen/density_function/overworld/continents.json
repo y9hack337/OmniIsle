@@ -1,10 +1,27 @@
 {
-  "type": "minecraft:flat_cache",
-  "argument": {
+  "type": "minecraft:cache",
+  "input": {
     "type": "omniisle:island_continents",
     "config": {
       "entries": [
-
+        {
+          "center_x": 0,
+          "center_z": 0,
+          "x_divisor": 1660,
+          "z_divisor": 1660,
+          "rotation_degrees": 0,
+          "overlap": true,
+          "noise": {
+            "seed": "12345",
+            "first_octave": 2,
+            "amplitudes": [
+              1,
+              0.5,
+              0.25
+            ],
+            "scale": 0.18
+          }
+        }
       ]
     }
   }

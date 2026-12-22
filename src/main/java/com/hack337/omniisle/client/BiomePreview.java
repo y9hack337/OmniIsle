@@ -15,6 +15,7 @@ public final class BiomePreview {
         SNOWY_PLAINS("snowy_plains", 0xFFF1F4F4, Category.LAND, 0),
         ICE_SPIKES("ice_spikes", 0xFFD7EEEE, Category.LAND, 0),
         TAIGA("taiga", 0xFF0B6659, Category.LAND, 1),
+        DAPPLED_FOREST("dappled_forest", 0xFFE59935, Category.LAND, 1),
         SNOWY_TAIGA("snowy_taiga", 0xFF4F7772, Category.LAND, 1),
         OLD_GROWTH_PINE_TAIGA("old_growth_pine_taiga", 0xFF486B4A, Category.LAND, 1),
         OLD_GROWTH_SPRUCE_TAIGA("old_growth_spruce_taiga", 0xFF335A45, Category.LAND, 1),

@@ -25,7 +25,7 @@ public final class IslandDraft {
         .filter(type -> TargetPlatform.HAS_PALE_GARDEN || type != BiomePreview.Type.PALE_GARDEN)
         .toList();
     private static final EnumSet<BiomePreview.Type> DEFAULT_BIOMES = EnumSet.of(
-        BiomePreview.Type.SNOWY_PLAINS, BiomePreview.Type.TAIGA,
+        BiomePreview.Type.SNOWY_PLAINS, BiomePreview.Type.TAIGA, BiomePreview.Type.DAPPLED_FOREST,
         BiomePreview.Type.BIRCH_FOREST, BiomePreview.Type.FOREST,
         BiomePreview.Type.PLAINS, BiomePreview.Type.MEADOW,
         BiomePreview.Type.CHERRY_GROVE, BiomePreview.Type.DARK_FOREST,
